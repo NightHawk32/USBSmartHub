@@ -24,6 +24,16 @@
 *.binlog
 /software/**/publish/
 
+# --- Python ---------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+# Scoped to the package: a bare "build/" here would also swallow any other
+# directory of that name.
+/python/build/
+/python/dist/
+
 # --- Editors / OS ---------------------------------------------------------
 .vscode/ipch/
 .vscode/*.log

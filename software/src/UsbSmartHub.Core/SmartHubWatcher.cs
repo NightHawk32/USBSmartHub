@@ -62,13 +62,17 @@ public sealed class SmartHubWatcher : IDisposable
     /// Adds a simulated hub. It appears through exactly the same connected
     /// event as real hardware, so nothing downstream needs to special case it.
     /// </summary>
-    public IHub AddSimulatedHub()
+    /// <param name="channelCount">
+    /// Channels the simulated board should claim, so a cut down board can be
+    /// exercised without one on the bench. Defaults to a full eight.
+    /// </param>
+    public IHub AddSimulatedHub(int channelCount = Protocol.MaxChannels)
     {
         SimulatedHub hub;
 
         lock (_lock)
         {
-            hub = new SimulatedHub(_nextSimulatedIndex++);
+            hub = new SimulatedHub(_nextSimulatedIndex++, channelCount);
             hub.Disconnected += OnHubDisconnected;
             _hubs[hub.DevicePath] = hub;
         }

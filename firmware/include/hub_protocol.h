@@ -25,8 +25,15 @@ extern "C" {
 /** Bumped whenever the report or register layout changes incompatibly. */
 #define HUB_PROTO_VERSION       1u
 
-/** Number of switched output channels on the board. */
-#define HUB_CHANNEL_COUNT       8u
+/**
+ * Largest number of channels the wire format can carry.
+ *
+ * This is a property of the protocol, not of any particular board: the status
+ * report has room for exactly eight 6-byte measurement blocks. A board may
+ * populate fewer, and reports the number it actually found in
+ * hub_status_report_t.channel_count.
+ */
+#define HUB_MAX_CHANNELS        8u
 
 /**
  * USB identity. 0x1209 is the pid.codes community vendor ID; 0x5B01 is a
@@ -92,6 +99,12 @@ typedef struct __attribute__((packed)) {
 #define HUB_FLAG_I2C_SLAVE_SEEN (1u << 1) /**< an I2C master has talked to us*/
 #define HUB_FLAG_AUTO_OFF       (1u << 2) /**< faults latch the channel off  */
 #define HUB_FLAG_I2C_BUS_ERROR  (1u << 3) /**< INA230 bus error seen         */
+/**
+ * No INA230 answered, so channel_count is the firmware's configured maximum
+ * rather than a detected value. The outputs still switch, only the
+ * measurements are missing.
+ */
+#define HUB_FLAG_CHANNELS_ASSUMED (1u << 4)
 
 typedef struct __attribute__((packed)) {
     uint8_t  seq;            /**< Increments once per generated report.      */
@@ -99,12 +112,13 @@ typedef struct __attribute__((packed)) {
     uint8_t  pg_mask;        /**< 1 = TPS25210 reports power good.           */
     uint8_t  fault_mask;     /**< 1 = latched fault, clear with CLEAR_FAULTS.*/
     uint8_t  online_mask;    /**< 1 = INA230 for that channel is responding. */
-    uint8_t  channel_count;  /**< Always HUB_CHANNEL_COUNT on this hardware. */
+    uint8_t  channel_count;  /**< Channels detected on this board, 1..8.      */
     uint8_t  flags;          /**< HUB_FLAG_ bits.                            */
     uint8_t  reserved0;
     uint32_t uptime_ms;      /**< Milliseconds since reset.                  */
     uint8_t  reserved1[3];
-    hub_channel_meas_t ch[HUB_CHANNEL_COUNT];   /**< 8 * 6 = 48 bytes.       */
+    /** Always eight blocks; those past channel_count read as zero. */
+    hub_channel_meas_t ch[HUB_MAX_CHANNELS];
 } hub_status_report_t;
 
 /* ------------------------------------------------------------------------ */
@@ -132,7 +146,8 @@ typedef struct __attribute__((packed)) {
     uint16_t shunt_uohm_x10;     /**< Shunt in units of 10 uOhm, 3300 = 33 mR*/
     uint32_t current_lsb_na;     /**< INA230 current LSB in nA, here 100000  */
     uint8_t  uid[12];            /**< STM32 96-bit unique device ID.         */
-    uint8_t  reserved1[HUB_REPORT_PAYLOAD_SIZE - 24u];
+    uint8_t  max_channels;       /**< Channels this firmware was built for.  */
+    uint8_t  reserved1[HUB_REPORT_PAYLOAD_SIZE - 25u];
 } hub_info_report_t;
 
 /* ------------------------------------------------------------------------ */
@@ -140,8 +155,8 @@ typedef struct __attribute__((packed)) {
 /* ------------------------------------------------------------------------ */
 
 /**
- * 7-bit address the hub answers to on I2C2 (H1 connector). The bus has no
- * pull-ups on the board, the external master must supply them.
+ * 7-bit address the hub answers to on I2C2 (H1 connector). R7 and R9 pull
+ * both lines to 3V3 on the board, so a master needs none of its own.
  *
  * Access model: write one register pointer byte, then either continue writing
  * data bytes or issue a repeated start and read. The pointer auto-increments
@@ -170,6 +185,7 @@ typedef enum {
     HUB_REG_CMD           = 0x12u, /**< W   hub_cmd_t                        */
     HUB_REG_CMD_ARG0      = 0x13u, /**< W                                    */
     HUB_REG_CMD_ARG1      = 0x14u, /**< W   writing this byte executes cmd   */
+    HUB_REG_MAX_CHANNELS  = 0x15u, /**< R   channels this firmware supports  */
 
     /** Channel measurements: 8 blocks of hub_channel_meas_t, 6 bytes each. */
     HUB_REG_CH_BASE       = 0x20u,

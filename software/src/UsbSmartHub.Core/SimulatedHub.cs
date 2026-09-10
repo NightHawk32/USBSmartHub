@@ -63,7 +63,7 @@ public sealed class SimulatedHub : IHub
     ];
 
     private readonly Timer _timer;
-    private readonly SimChannel[] _channels = new SimChannel[Protocol.ChannelCount];
+    private readonly SimChannel[] _channels;
     private readonly Random _random;
     private readonly object _lock = new();
     private readonly DateTime _startedUtc = DateTime.UtcNow;
@@ -87,8 +87,15 @@ public sealed class SimulatedHub : IHub
     /// Distinguishes several simulated hubs; it seeds both the serial number
     /// and the load profile rotation so two of them do not look identical.
     /// </param>
-    public SimulatedHub(int index = 0)
+    /// <param name="channelCount">
+    /// How many channels this board pretends to be populated with, so the
+    /// variable channel count path can be exercised without a cut down board.
+    /// </param>
+    public SimulatedHub(int index = 0, int channelCount = Protocol.MaxChannels)
     {
+        channelCount = Math.Clamp(channelCount, 1, Protocol.MaxChannels);
+        _channels = new SimChannel[channelCount];
+
         DevicePath = $"\\\\?\\simulated#hub&{index:00}";
         // Real hubs report 24 characters from the STM32 unique ID. Match that
         // width, and keep the index at the end so the UI's "last six
@@ -102,7 +109,8 @@ public sealed class SimulatedHub : IHub
             FirmwareMajor = 1,
             FirmwareMinor = 0,
             FirmwarePatch = 0,
-            ChannelCount = Protocol.ChannelCount,
+            ChannelCount = (byte)channelCount,
+            MaxChannels = Protocol.MaxChannels,
             HardwareRevision = 1,
             ShuntUOhmX10 = 3300,
             CurrentLsbNa = 100_000,
@@ -150,7 +158,7 @@ public sealed class SimulatedHub : IHub
             }
 
             var dt = TickMs / 1000.0;
-            var measurements = new ChannelMeasurement[Protocol.ChannelCount];
+            var measurements = new ChannelMeasurement[Protocol.MaxChannels];
 
             byte enableMask = 0, pgMask = 0, faultMask = 0;
 
@@ -228,8 +236,8 @@ public sealed class SimulatedHub : IHub
                 EnableMask = enableMask,
                 PowerGoodMask = pgMask,
                 FaultMask = faultMask,
-                OnlineMask = 0xFF,
-                ChannelCount = Protocol.ChannelCount,
+                OnlineMask = (byte)((1 << _channels.Length) - 1),
+                ChannelCount = (byte)_channels.Length,
                 Flags = flags,
                 UptimeMs = (uint)(DateTime.UtcNow - _startedUtc).TotalMilliseconds,
                 Channels = measurements,
@@ -243,7 +251,7 @@ public sealed class SimulatedHub : IHub
 
     public void SetChannel(int channel, bool on)
     {
-        if (channel is < 0 or >= Protocol.ChannelCount)
+        if (channel < 0 || channel >= _channels.Length)
         {
             throw new ArgumentOutOfRangeException(nameof(channel));
         }
@@ -264,7 +272,7 @@ public sealed class SimulatedHub : IHub
 
     public void SetChannelMask(byte mask)
     {
-        for (var i = 0; i < Protocol.ChannelCount; i++)
+        for (var i = 0; i < _channels.Length; i++)
         {
             SetChannel(i, (mask & (1 << i)) != 0);
         }

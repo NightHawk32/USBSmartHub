@@ -15,6 +15,7 @@
 #include "hub_core.h"
 #include "i2c_slave.h"
 #include "main.h"
+#include "trace.h"
 #include "usbd_core.h"
 #include "usbd_custom_hid_if.h"
 #include "usbd_customhid.h"
@@ -107,6 +108,7 @@ int main(void)
     HAL_Init();
     board_clock_init();
     board_gpio_init();
+    trace_init();
 
     i2c_ina_init();
     i2c_ctrl_init();
@@ -115,6 +117,10 @@ int main(void)
     i2c_slave_start(&hi2c_ctrl);
 
     usb_device_init();
+
+    trace_printf("usbSmartHub %u.%u.%u  hw rev %u  %u of %u channels detected\r\n",
+                 BOARD_FW_MAJOR, BOARD_FW_MINOR, BOARD_FW_PATCH, BOARD_HW_REV,
+                 hub_core_channel_count(), BOARD_MAX_CHANNELS);
 
     for (;;) {
         uint32_t now = HAL_GetTick();
@@ -136,7 +142,7 @@ void Error_Handler(void)
     __disable_irq();
 
     /* Nothing downstream should stay powered if the board cannot run. */
-    for (i = 0u; i < HUB_CHANNEL_COUNT; i++) {
+    for (i = 0u; i < BOARD_MAX_CHANNELS; i++) {
         HAL_GPIO_WritePin(g_board_channels[i].en_port,
                           g_board_channels[i].en_pin, GPIO_PIN_RESET);
     }

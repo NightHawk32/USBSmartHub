@@ -15,15 +15,18 @@
       "svdFile": "${workspaceFolder}/tools/svd/STM32F405.svd",
       "armToolchainPath": "${workspaceFolder}/tools/arm-gnu-toolchain-14.2.rel1-mingw-w64-i686-arm-none-eabi/bin",
       "gdbPath": "${workspaceFolder}/tools/arm-gnu-toolchain-14.2.rel1-mingw-w64-i686-arm-none-eabi/bin/arm-none-eabi-gdb.exe",
-      "//": "SWO is unusable on this board: the TC2030 pin 6 goes to PA15, and PB3/TRACESWO is taken by EN_CH8. RTT is the debug console instead. See docs/hardware.md.",
-      "rttConfig": {
+      "//": "SWO is wired to PB3/TRACESWO on board rev 1, so trace works over the same TC2030 cable. cpuFrequency must match the PLL in board.h.",
+      "swoConfig": {
         "enabled": true,
-        "address": "auto",
+        "cpuFrequency": 168000000,
+        "swoFrequency": 2000000,
+        "source": "probe",
         "decoders": [
           {
-            "label": "RTT",
+            "label": "trace",
             "port": 0,
-            "type": "console"
+            "type": "console",
+            "encoding": "ascii"
           }
         ]
       }
@@ -57,16 +60,32 @@
       "request": "launch",
       "preLaunchTask": "software: build",
       "program": "${workspaceFolder}/software/src/UsbSmartHub.App/bin/Debug/net8.0-windows/UsbSmartHub.dll",
-      "args": ["--simulate"],
+      "args": [
+        "--simulate"
+      ],
       "cwd": "${workspaceFolder}/software/src/UsbSmartHub.App",
       "console": "internalConsole",
       "stopAtEntry": false
+    },
+    {
+      "name": "Python: usbsmarthub CLI",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "usbsmarthub",
+      "args": [
+        "selftest"
+      ],
+      "cwd": "${workspaceFolder}/python",
+      "console": "integratedTerminal"
     }
   ],
   "compounds": [
     {
       "name": "Firmware + software",
-      "configurations": ["Firmware: debug (J-Link)", "Software: debug WPF app"]
+      "configurations": [
+        "Firmware: debug (J-Link)",
+        "Software: debug WPF app"
+      ]
     }
   ]
 }

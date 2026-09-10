@@ -19,4 +19,7 @@ Makefile        text eol=lf
 *.png           binary
 *.ico           binary
 *.svd           binary
-*.net           binary
+
+# The netlist is text and is exactly the file worth diffing across board
+# revisions, so it must never be treated as binary.
+*.net           text

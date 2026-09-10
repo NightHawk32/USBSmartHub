@@ -5,8 +5,12 @@ The hub is controlled two ways, and both reach the same state in the firmware
 one board without disagreeing about it.
 
 The definitions live in `firmware/include/hub_protocol.h`, mirrored in
-`software/src/UsbSmartHub.Core/Protocol.cs`. All multi-byte fields are little
-endian.
+`software/src/UsbSmartHub.Core/Protocol.cs` and `python/usbsmarthub/protocol.py`.
+All three must be changed together. All multi-byte fields are little endian.
+
+`python -m usbsmarthub selftest` checks the Python parser against a payload
+built byte by byte from this document, which is the cheapest way to catch a
+field that has drifted.
 
 ## USB HID
 
@@ -34,12 +38,14 @@ Pushed every 20 ms while configured.
 | 2 | 1 | power good mask, bit set = TPS25210 FAULT pin high |
 | 3 | 1 | fault mask, latched, cleared with `CLEAR_FAULTS` |
 | 4 | 1 | online mask, bit set = that INA230 is answering |
-| 5 | 1 | channel count, always 8 |
+| 5 | 1 | channel count detected on this board, 1..8 |
 | 6 | 1 | flags, see below |
 | 7 | 1 | reserved |
 | 8 | 4 | uptime in milliseconds |
 | 12 | 3 | reserved |
 | 15 | 48 | eight channel blocks, 6 bytes each |
+
+There are always eight blocks. Blocks past `channel count` read as zero.
 
 Each channel block is:
 
@@ -61,6 +67,7 @@ Flags:
 | 1 | an I2C master has talked to the slave port |
 | 2 | auto-off enabled: a fault also latches the channel off |
 | 3 | an INA230 I2C error was seen |
+| 4 | channel count is the firmware default, not a detected value |
 
 ### Report 0x02, command, host to device
 
@@ -100,12 +107,13 @@ Read with `HidD_GetFeature`.
 | 6 | 2 | shunt resistance in units of 10 µΩ, 3300 = 33 mΩ |
 | 8 | 4 | INA230 current LSB in nanoamps, 100000 |
 | 12 | 12 | STM32 unique device ID |
-| 24 | 39 | reserved |
+| 24 | 1 | channels this firmware was built for |
+| 25 | 38 | reserved |
 
 ## I2C slave
 
-The hub answers at 7-bit address **0x42** on I2C2, brought out on H1. Fit
-external pull-ups; the board has none on this bus.
+The hub answers at 7-bit address **0x42** on I2C2, brought out on H1. R7 and
+R9 pull both lines to 3V3 on the board, so a master needs none of its own.
 
 Write one register pointer byte, then either keep writing data bytes or issue a
 repeated start and read. The pointer auto-increments after every data byte and
@@ -117,7 +125,7 @@ wraps at 0x50, so a master can pull the whole map in one burst.
 | 0x01 | R | 0x48 |
 | 0x02 | R | protocol version |
 | 0x03..0x05 | R | firmware major, minor, patch |
-| 0x06 | R | channel count |
+| 0x06 | R | channel count detected on this board |
 | 0x07 | R | hardware revision |
 | 0x08 | R/W | enable mask; writing switches channels |
 | 0x09 | R | power good mask |
@@ -129,6 +137,7 @@ wraps at 0x50, so a master can pull the whole map in one burst.
 | 0x12 | W | command |
 | 0x13 | W | arg0 |
 | 0x14 | W | arg1, and writing it executes the command |
+| 0x15 | R | channels this firmware was built for |
 | 0x20..0x4F | R | eight channel blocks, 6 bytes each, same layout as HID |
 
 Commands need all three bytes: writing arg1 is what fires them. To switch
@@ -157,6 +166,28 @@ Blink the LEDs for five seconds:
 ```
 S 0x84 0x12 0x04 0x05 P
 ```
+
+## How many channels are there
+
+A board may be populated with fewer than eight channels. The firmware works out
+how many by probing the INA230 addresses on I2C1 at start up, and reports the
+answer in `channel count` in both the status and info reports.
+
+The count is the highest populated index plus one, not the number of sensors
+that answered. Boards are populated from channel 1 upwards, so on a healthy
+board these are the same number, but if one sensor in the middle dies the ports
+either side keep their numbers instead of everything below it shifting down.
+The gap shows up in `online mask`.
+
+If no sensor answers at all, the I2C bus is broken rather than the board being
+empty. The switches still work, so the firmware falls back to the number of
+channels it was built for and sets the `channels assumed` flag, rather than
+reporting a hub with no channels that cannot be operated.
+
+The build-time upper bound is set with `make firmware CHANNELS=n`, which only
+caps the search and the size of the channel table. A host should always trust
+the reported `channel count` rather than assuming eight, and should be ready
+for it to change while running: plugging a sensor back in raises it.
 
 ## Fault handling
 

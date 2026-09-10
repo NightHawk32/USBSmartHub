@@ -11,6 +11,8 @@
 # Build:
 #     make firmware             build firmware/build/usbSmartHub.elf/.hex/.bin
 #     make software             build the WPF application (needs the dotnet SDK)
+#     make pytest               run the python client's protocol self test
+#     make check_netlist        verify firmware/src/board.c against the netlist
 #     make all                  firmware and software
 #     make flash                flash the firmware over J-Link
 #     make size                 report firmware flash and RAM usage
@@ -22,6 +24,7 @@ export TOOLS_DIR := $(ROOT_DIR)/tools
 export DL_DIR    := $(ROOT_DIR)/downloads
 FIRMWARE_DIR     := $(ROOT_DIR)/firmware
 SOFTWARE_DIR     := $(ROOT_DIR)/software
+PYTHON_DIR       := $(ROOT_DIR)/python
 
 # The make binary may live under a path containing spaces (GnuWin32 sits in
 # "C:/Program Files (x86)/..."), so every recursive invocation must be quoted.
@@ -218,6 +221,21 @@ software:
 software_clean:
 	-@dotnet clean "$(SOFTWARE_DIR)/UsbSmartHub.sln" -c Release
 	@rm -rf "$(SOFTWARE_DIR)"/src/*/bin "$(SOFTWARE_DIR)"/src/*/obj
+
+# ---------------------------------------------------------------------------
+# Python client
+# ---------------------------------------------------------------------------
+.PHONY: pytest
+pytest:
+	@cd "$(PYTHON_DIR)" && $(PYTHON) -m usbsmarthub selftest
+
+.PHONY: check_netlist
+check_netlist:
+	@$(PYTHON) "$(ROOT_DIR)/scripts/check_netlist.py" --dump
+
+.PHONY: pyhubs
+pyhubs:
+	@cd "$(PYTHON_DIR)" && $(PYTHON) -m usbsmarthub list
 
 .PHONY: clean
 clean: firmware_clean software_clean

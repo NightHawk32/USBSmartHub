@@ -4,8 +4,8 @@
  *
  * Everything in this file is derived directly from
  * hardware/usbSmartHub_NetList_2026-09-10.net. See docs/hardware.md for the
- * reasoning, the address table and the two wiring caveats (SWO and the INA230
- * sense arrangement).
+ * derivation, the INA230 address table and the outstanding review note on
+ * LED drive current.
  *
  * MCU:  STM32F405RGT6, LQFP-64, 8 MHz ceramic resonator (CSTCE8M00G55Z).
  * Rail: AP2112K-3.3 LDO off USB_5V_IN.
@@ -22,6 +22,22 @@ extern "C" {
 
 /** Board revision reported over HID and I2C. */
 #define BOARD_HW_REV            1u
+
+/**
+ * Channels this firmware is built for.
+ *
+ * Override at build time for a board that is populated with fewer, for example
+ * "make firmware CHANNELS=4". The actual number in use is detected at run time
+ * by probing the INA230s; this is only the upper bound on that search and the
+ * size of the channel table below.
+ */
+#ifndef BOARD_MAX_CHANNELS
+#define BOARD_MAX_CHANNELS      HUB_MAX_CHANNELS
+#endif
+
+#if (BOARD_MAX_CHANNELS < 1u) || (BOARD_MAX_CHANNELS > HUB_MAX_CHANNELS)
+#error "BOARD_MAX_CHANNELS must be between 1 and HUB_MAX_CHANNELS"
+#endif
 
 /** Firmware version reported over HID and I2C. */
 #define BOARD_FW_MAJOR          1u
@@ -78,8 +94,8 @@ typedef struct {
     const char   *refdes;     /**< Load switch reference designator.      */
 } board_channel_t;
 
-/** Channel table, index 0..7 maps to the board labels 1..8. */
-extern const board_channel_t g_board_channels[HUB_CHANNEL_COUNT];
+/** Channel table, index 0 maps to the board label 1. */
+extern const board_channel_t g_board_channels[BOARD_MAX_CHANNELS];
 
 /* ------------------------------------------------------------------------ */
 /* Current sensing                                                           */
@@ -109,8 +125,7 @@ extern const board_channel_t g_board_channels[HUB_CHANNEL_COUNT];
 
 /*
  * I2C2 slave, PB10 = SCL2 / PB11 = SDA2, routed to H1 (BM04B-GHS).
- * H1: 1 = 5V, 2 = SCL, 3 = SDA, 4 = GND. There are no pullups on this bus,
- * the external master has to provide them.
+ * H1: 1 = 5V, 2 = SCL, 3 = SDA, 4 = GND. R7 and R9 pull both lines to 3V3.
  */
 #define BOARD_CTRL_I2C              I2C2
 #define BOARD_CTRL_I2C_SPEED_HZ     400000u

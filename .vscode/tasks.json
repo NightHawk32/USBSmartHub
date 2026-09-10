@@ -16,19 +16,33 @@
       "problemMatcher": []
     },
     {
+      "label": "hardware: check netlist against board.c",
+      "detail": "Re-derives the channel table from the netlist and compares it to the firmware",
+      "type": "shell",
+      "command": "python scripts/check_netlist.py --dump",
+      "problemMatcher": []
+    },
+    {
       "label": "firmware: build",
       "detail": "Debug build of the STM32F405 firmware",
       "type": "shell",
       "command": "make firmware",
-      "group": { "kind": "build", "isDefault": true },
-      "problemMatcher": ["$gcc"]
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": [
+        "$gcc"
+      ]
     },
     {
       "label": "firmware: build release",
       "type": "shell",
       "command": "make -C firmware DEBUG=0",
       "group": "build",
-      "problemMatcher": ["$gcc"]
+      "problemMatcher": [
+        "$gcc"
+      ]
     },
     {
       "label": "firmware: clean",
@@ -61,7 +75,9 @@
       "type": "shell",
       "command": "dotnet build software/UsbSmartHub.sln -c Debug",
       "group": "build",
-      "problemMatcher": ["$msCompile"]
+      "problemMatcher": [
+        "$msCompile"
+      ]
     },
     {
       "label": "software: run",
@@ -79,7 +95,38 @@
     {
       "label": "build all",
       "dependsOrder": "sequence",
-      "dependsOn": ["firmware: build", "software: build"],
+      "dependsOn": [
+        "firmware: build",
+        "software: build"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "python: self test",
+      "detail": "Checks the python client's protocol parsers, no hardware needed",
+      "type": "shell",
+      "command": "python -m usbsmarthub selftest",
+      "options": {
+        "cwd": "${workspaceFolder}/python"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "python: list hubs",
+      "type": "shell",
+      "command": "python -m usbsmarthub list",
+      "options": {
+        "cwd": "${workspaceFolder}/python"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "python: monitor",
+      "type": "shell",
+      "command": "python -m usbsmarthub monitor",
+      "options": {
+        "cwd": "${workspaceFolder}/python"
+      },
       "problemMatcher": []
     }
   ]

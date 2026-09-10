@@ -131,7 +131,7 @@
                                                        FontSize="11" Margin="0,3,0,0">
                                                 <Run Text="#"/><Run Text="{Binding ShortSerial, Mode=OneWay}"/>
                                                 <Run Text="  ·  "/>
-                                                <Run Text="{Binding ChannelsOn, Mode=OneWay}"/><Run Text="/8 on"/>
+                                                <Run Text="{Binding ChannelsOn, Mode=OneWay}"/><Run Text="/"/><Run Text="{Binding ChannelCount, Mode=OneWay}"/><Run Text=" on"/>
                                             </TextBlock>
                                         </StackPanel>
                                     </Grid>

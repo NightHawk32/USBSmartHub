@@ -9,6 +9,7 @@ namespace UsbSmartHub.App;
 ///     --background            start hidden in the notification area
 ///     --simulate              start with one simulated hub
 ///     --simulate=3            start with three simulated hubs
+///     --channels=4            give each simulated hub four channels
 /// </summary>
 public sealed class CommandLineOptions
 {
@@ -17,6 +18,12 @@ public sealed class CommandLineOptions
 
     /// <summary>True when the window should stay hidden until the tray is used.</summary>
     public bool StartHidden { get; private set; }
+
+    /// <summary>
+    /// Channels each simulated hub should claim. Real hubs report their own
+    /// count and ignore this.
+    /// </summary>
+    public int SimulatedChannels { get; private set; } = Core.Protocol.MaxChannels;
 
     public static CommandLineOptions Parse(string[] args)
     {
@@ -44,10 +51,24 @@ public sealed class CommandLineOptions
                 case "sim":
                     options.SimulatedHubs = ParseCount(value);
                     break;
+
+                case "channels":
+                    options.SimulatedChannels = ParseChannels(value);
+                    break;
             }
         }
 
         return options;
+    }
+
+    private static int ParseChannels(string? value)
+    {
+        if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count))
+        {
+            return Math.Clamp(count, 1, Core.Protocol.MaxChannels);
+        }
+
+        return Core.Protocol.MaxChannels;
     }
 
     private static int ParseCount(string? value)

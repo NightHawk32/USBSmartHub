@@ -34,9 +34,8 @@ public sealed class HubViewModel : ObservableObject, IDisposable
         _settings = settings;
         _dispatcher = dispatcher;
 
-        Channels = new ObservableCollection<ChannelViewModel>(
-            Enumerable.Range(0, Protocol.ChannelCount).Select(i => new ChannelViewModel(
-                this, i, InitialChannelName(hub, settings, i))));
+        Channels = [];
+        RebuildChannels(hub.Info?.ChannelCount ?? Protocol.MaxChannels);
 
         AllOnCommand = new RelayCommand(() => _hub.SetChannelMask(0xFF));
         AllOffCommand = new RelayCommand(() => _hub.SetChannelMask(0x00));
@@ -73,6 +72,32 @@ public sealed class HubViewModel : ObservableObject, IDisposable
 
         return hub is SimulatedHub simulated ? simulated.GetChannelLoadName(channel) : null;
     }
+
+    /// <summary>
+    /// Resizes the channel list, keeping the labels already loaded for the
+    /// channels that survive.
+    /// </summary>
+    private void RebuildChannels(int count)
+    {
+        count = System.Math.Clamp(count, 1, Protocol.MaxChannels);
+
+        while (Channels.Count > count)
+        {
+            Channels.RemoveAt(Channels.Count - 1);
+        }
+
+        while (Channels.Count < count)
+        {
+            var index = Channels.Count;
+            Channels.Add(new ChannelViewModel(this, index,
+                InitialChannelName(_hub, _settings, index)));
+        }
+
+        OnPropertyChanged(nameof(ChannelCount));
+    }
+
+    /// <summary>Channels this hub currently reports.</summary>
+    public int ChannelCount => Channels.Count;
 
     public ObservableCollection<ChannelViewModel> Channels { get; }
 
@@ -206,6 +231,13 @@ public sealed class HubViewModel : ObservableObject, IDisposable
 
     private void Apply(StatusReport status)
     {
+        // The firmware detects its channel count from the I2C bus, so it can
+        // change while running if a sensor appears or drops out.
+        if (status.ChannelCount > 0 && status.ChannelCount != Channels.Count)
+        {
+            RebuildChannels(status.ChannelCount);
+        }
+
         foreach (var channel in Channels)
         {
             channel.Update(status);

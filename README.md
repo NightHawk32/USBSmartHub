@@ -1,7 +1,7 @@
 # USB Smart Hub
 
-An eight channel switched 5 V distribution board, its STM32 firmware, and a
-Windows desktop application to drive it.
+An eight channel switched 5 V distribution board, its STM32 firmware, a Windows
+desktop application and a Python console client to drive it.
 
 Each channel has its own load switch and its own current monitor, so every port
 can be switched independently and its voltage, current and power read back
@@ -17,20 +17,26 @@ share one board without disagreeing about it.
 | | |
 | --- | --- |
 | MCU | STM32F405RGT6, 168 MHz, USB FS device |
-| Channels | 8, TPS25210 load switch with adjustable current limit and FAULT |
+| Channels | up to 8, TPS25210 load switch with adjustable current limit and FAULT |
 | Sensing | INA230 per channel across a 33 mΩ shunt |
 | Range | up to about 2.48 A per channel, 100 µA resolution, 1.25 mV bus steps |
 | Control | USB HID, and I2C slave at address 0x42 on the H1 connector |
-| Debug | TC2030 SWD header |
+| Debug | TC2030 SWD header, SWD plus SWO trace |
 
-`docs/hardware.md` has the full pin map, the INA230 address derivation, and
-four review notes about the current netlist worth reading before the next spin.
+`docs/hardware.md` has the full pin map, the INA230 address derivation, and the
+review notes: three findings from the first review are fixed in this netlist
+revision, and one is still open.
+
+`make check_netlist` re-derives the channel table from the netlist and compares
+it with the firmware, so a board revision that moves a pin fails there rather
+than on the bench.
 
 ## Repository layout
 
 ```
 firmware/     STM32F405 firmware, GNU make + arm-none-eabi
 software/     Visual Studio solution: WPF app and its transport library
+python/       console client and library for the same HID interface
 hardware/     the netlist this design was derived from
 docs/         hardware reference and wire protocol
 scripts/      build helpers
@@ -60,11 +66,16 @@ Requirements: `make`, `curl`, `python3`, and the .NET SDK for the application.
 ```sh
 make firmware      # -> firmware/build/usbSmartHub.elf, .hex, .bin
 make software      # -> the WPF application
-make all           # both
+make pytest        # -> checks the python client's protocol parsers
+make all           # firmware and software
 ```
 
 `make -C firmware DEBUG=0` builds the size optimised firmware. The debug build
-is about 27 KB of the 1 MB flash and 6 KB of the 128 KB RAM.
+is about 28 KB of the 1 MB flash and 6 KB of the 128 KB RAM.
+
+For a board populated with fewer than eight channels, cap the firmware with
+`make firmware CHANNELS=4`. That is only an upper bound; see
+[Channel count](#channel-count) below.
 
 ### 3. Flash and debug
 
@@ -76,9 +87,10 @@ In VS Code, install the recommended extensions and pick **Firmware: debug
 (J-Link)**. It builds first, loads, and breaks at `main`, with the peripheral
 register view populated from the SVD.
 
-The debug console runs over J-Link RTT rather than SWO. SWO is not usable on
-this board: the TC2030 brings it out on PA15, and PB3/TRACESWO is taken by
-`EN_CH8`. See the review notes in `docs/hardware.md`.
+The debug console runs over SWO. Board rev 1 wires the TC2030's SWO pin to
+PB3/TRACESWO, so trace comes back over the same four wire cable used for
+flashing; `firmware/src/trace.c` prints the detected channel count at start up.
+Earlier boards routed SWO to PA15 where nothing could drive it.
 
 ## The desktop application
 
@@ -113,6 +125,7 @@ What it does:
 | --- | --- |
 | `--simulate` | start with one simulated hub |
 | `--simulate=3` | start with three |
+| `--channels=4` | give each simulated hub four channels |
 | `--background` | start hidden in the notification area |
 
 Visual Studio's launch profile dropdown offers all of these.
@@ -178,11 +191,65 @@ To read all eight channels in one burst:
 S 0x84 0x20 Sr 0x85 <read 48 bytes> P
 ```
 
-Fit your own pull-ups on that bus; the board has none.
+R7 and R9 pull that bus up on the board, so a master needs none of its own.
+
+**From Python**, see below.
+
+## The Python client
+
+`python/` holds a console application and a library for the same HID interface.
+On Windows it needs nothing installed: the transport falls back to a built-in
+ctypes binding over `hid.dll`. On Linux and macOS, `pip install hidapi`.
+
+```sh
+cd python
+python -m usbsmarthub list          # attached hubs
+python -m usbsmarthub info          # firmware, channel count, shunt, unique ID
+python -m usbsmarthub monitor       # live table
+python -m usbsmarthub on 3          # channel 3 on, 1 based as silkscreened
+python -m usbsmarthub mask 0x0F     # channels 1..4 on, rest off
+python -m usbsmarthub selftest      # check the parsers, no hardware needed
+```
+
+As a library:
+
+```python
+from usbsmarthub import SmartHub
+
+with SmartHub.open() as hub:
+    hub.set_channel(0, True)
+    status = hub.read_status()
+    print(f"{status.channels[0].amps:.4f} A")
+```
+
+`python/README.md` has the rest.
+
+## Channel count
+
+A board may be populated with fewer than eight channels, so nothing should
+assume eight.
+
+The firmware works it out at start up by probing the INA230 addresses on I2C,
+and reports the answer in every status report. The count is the highest
+populated index plus one rather than the number of sensors that answered, so a
+dead sensor in the middle leaves the ports either side with their original
+numbers instead of renumbering everything below it; the gap shows up in the
+online mask instead.
+
+If nothing answers, the I2C bus is broken rather than the board being empty.
+The switches still work, so the firmware falls back to its build-time maximum
+and raises a flag saying the count is assumed, rather than reporting a hub with
+no channels that cannot be operated.
+
+`make firmware CHANNELS=n` sets that build-time maximum. It only caps the
+search and the size of the channel table; the reported count still comes from
+the bus. All three clients follow the reported count and cope with it changing
+while running.
 
 ## A note on USB identifiers
 
 `0x1209` is the [pid.codes](https://pid.codes) community vendor ID and
 `0x5B01` is a placeholder. Register a product ID, or use your own vendor ID,
 before these boards leave the lab. Both are defined once in
-`firmware/include/hub_protocol.h` and mirrored in `Protocol.cs`.
+`firmware/include/hub_protocol.h` and mirrored in `Protocol.cs` and
+`protocol.py`.

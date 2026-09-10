@@ -7,14 +7,18 @@
 #include "main.h"
 
 /*
- * Channel table. Pin numbers in the comments are LQFP-64 pins so the entries
- * can be checked against the netlist without a pinout to hand.
+ * Channel table. Pin numbers in the trailing comments are LQFP-64 pins so the
+ * entries can be checked against the netlist without a pinout to hand.
  *
  * The INA230 addresses come from the A0 (pin 1) and A1 (pin 2) strapping of
  * each part; docs/hardware.md carries the full derivation.
+ *
+ * EN_CH8 is PC12, not PB3. The board was revised to free PB3 for TRACESWO,
+ * which is what makes SWO usable on the TC2030 header, so do not "tidy" this
+ * back into the PB3/PB4/PB5 run that channels 7 and 8 otherwise suggest.
  */
-const board_channel_t g_board_channels[HUB_CHANNEL_COUNT] = {
-    /* ch  EN pin            PG / FAULT pin      INA230  switch */
+const board_channel_t g_board_channels[BOARD_MAX_CHANNELS] = {
+    /* ch  EN pin              PG / FAULT pin      INA230  switch    EN / PG pin */
     /* 1 */ { GPIOC, GPIO_PIN_0,  GPIOC, GPIO_PIN_1,  0x40u, "U2"  }, /*  8 /  9 */
     /* 2 */ { GPIOC, GPIO_PIN_2,  GPIOC, GPIO_PIN_3,  0x44u, "U10" }, /* 10 / 11 */
     /* 3 */ { GPIOA, GPIO_PIN_4,  GPIOA, GPIO_PIN_5,  0x48u, "U11" }, /* 20 / 21 */
@@ -22,7 +26,7 @@ const board_channel_t g_board_channels[HUB_CHANNEL_COUNT] = {
     /* 5 */ { GPIOC, GPIO_PIN_4,  GPIOC, GPIO_PIN_5,  0x41u, "U28" }, /* 24 / 25 */
     /* 6 */ { GPIOB, GPIO_PIN_0,  GPIOB, GPIO_PIN_1,  0x45u, "U23" }, /* 26 / 27 */
     /* 7 */ { GPIOB, GPIO_PIN_5,  GPIOB, GPIO_PIN_4,  0x49u, "U22" }, /* 57 / 56 */
-    /* 8 */ { GPIOB, GPIO_PIN_3,  GPIOD, GPIO_PIN_2,  0x4Du, "U19" }, /* 55 / 54 */
+    /* 8 */ { GPIOC, GPIO_PIN_12, GPIOD, GPIO_PIN_2,  0x4Du, "U19" }, /* 53 / 54 */
 };
 
 void board_clock_init(void)
@@ -83,7 +87,7 @@ void board_gpio_init(void)
     io.Pin   = LED_RED_PIN;
     HAL_GPIO_Init(LED_RED_PORT, &io);
 
-    for (i = 0u; i < HUB_CHANNEL_COUNT; i++) {
+    for (i = 0u; i < BOARD_MAX_CHANNELS; i++) {
         const board_channel_t *ch = &g_board_channels[i];
 
         /* Drive EN low before switching the pin to an output. */

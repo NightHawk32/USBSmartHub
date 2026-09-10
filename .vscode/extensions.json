@@ -3,6 +3,7 @@
     "marus25.cortex-debug",
     "ms-vscode.cpptools",
     "ms-dotnettools.csdevkit",
-    "ms-dotnettools.csharp"
+    "ms-dotnettools.csharp",
+    "ms-python.python"
   ]
 }

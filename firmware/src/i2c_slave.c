@@ -107,7 +107,8 @@ void i2c_slave_refresh(void)
     s_regs[HUB_REG_FW_MAJOR]      = BOARD_FW_MAJOR;
     s_regs[HUB_REG_FW_MINOR]      = BOARD_FW_MINOR;
     s_regs[HUB_REG_FW_PATCH]      = BOARD_FW_PATCH;
-    s_regs[HUB_REG_CHANNEL_COUNT] = HUB_CHANNEL_COUNT;
+    s_regs[HUB_REG_CHANNEL_COUNT] = st->channel_count;
+    s_regs[HUB_REG_MAX_CHANNELS]  = BOARD_MAX_CHANNELS;
     s_regs[HUB_REG_HW_REV]        = BOARD_HW_REV;
 
     s_regs[HUB_REG_ENABLE_MASK]   = st->enable_mask;
@@ -122,7 +123,7 @@ void i2c_slave_refresh(void)
     s_regs[HUB_REG_UPTIME_0 + 2u] = (uint8_t)((st->uptime_ms >> 16) & 0xFFu);
     s_regs[HUB_REG_UPTIME_0 + 3u] = (uint8_t)((st->uptime_ms >> 24) & 0xFFu);
 
-    for (i = 0u; i < HUB_CHANNEL_COUNT; i++) {
+    for (i = 0u; i < HUB_MAX_CHANNELS; i++) {
         uint8_t *p = &s_regs[HUB_REG_CH_BASE + (i * HUB_REG_CH_STRIDE)];
         uint16_t cur = (uint16_t)st->ch[i].current_100ua;
 

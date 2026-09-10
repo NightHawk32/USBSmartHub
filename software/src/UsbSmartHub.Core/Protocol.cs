@@ -11,7 +11,13 @@ namespace UsbSmartHub.Core;
 public static class Protocol
 {
     public const byte Version = 1;
-    public const int ChannelCount = 8;
+
+    /// <summary>
+    /// Largest number of channels the wire format can carry. A board may
+    /// populate fewer and reports what it found in
+    /// <see cref="StatusReport.ChannelCount"/>.
+    /// </summary>
+    public const int MaxChannels = 8;
 
     public const ushort UsbVendorId = 0x1209;
     public const ushort UsbProductId = 0x5B01;
@@ -72,6 +78,12 @@ public enum HubFlags : byte
     I2CSlaveSeen = 1 << 1,
     AutoOff = 1 << 2,
     I2CBusError = 1 << 3,
+
+    /// <summary>
+    /// No INA230 answered, so the channel count is the firmware's configured
+    /// maximum rather than a detected value. Outputs still switch.
+    /// </summary>
+    ChannelsAssumed = 1 << 4,
 }
 
 /// <summary>One channel's measurements, 6 bytes on the wire.</summary>
@@ -117,7 +129,7 @@ public sealed class StatusReport
             return null;
         }
 
-        var channels = new ChannelMeasurement[Protocol.ChannelCount];
+        var channels = new ChannelMeasurement[Protocol.MaxChannels];
         for (var i = 0; i < channels.Length; i++)
         {
             var at = 15 + (i * 6);
@@ -160,6 +172,9 @@ public sealed class InfoReport
 
     public byte[] UniqueId { get; init; } = [];
 
+    /// <summary>Channels the firmware was built for, an upper bound on ChannelCount.</summary>
+    public byte MaxChannels { get; init; }
+
     public string FirmwareVersion => $"{FirmwareMajor}.{FirmwareMinor}.{FirmwarePatch}";
 
     public double ShuntMilliohms => ShuntUOhmX10 / 100.0;
@@ -169,7 +184,7 @@ public sealed class InfoReport
     /// <summary>Parses a payload that excludes the report ID.</summary>
     public static InfoReport? Parse(ReadOnlySpan<byte> payload)
     {
-        if (payload.Length < 24)
+        if (payload.Length < 25)
         {
             return null;
         }
@@ -185,6 +200,7 @@ public sealed class InfoReport
             ShuntUOhmX10 = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(6, 2)),
             CurrentLsbNa = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(8, 4)),
             UniqueId = payload.Slice(12, 12).ToArray(),
+            MaxChannels = payload[24],
         };
     }
 }

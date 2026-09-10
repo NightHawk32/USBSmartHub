@@ -121,7 +121,7 @@ public sealed class SmartHub : IHub
     /// <summary>Switches one channel, index 0 based.</summary>
     public void SetChannel(int channel, bool on)
     {
-        if (channel is < 0 or >= Protocol.ChannelCount)
+        if (channel is < 0 or >= Protocol.MaxChannels)
         {
             throw new ArgumentOutOfRangeException(nameof(channel));
         }

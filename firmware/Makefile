@@ -11,11 +11,16 @@
 #     make clean
 #
 # DEBUG=1 (the default) builds -Og with full debug info. DEBUG=0 builds -Os.
+#
+# CHANNELS=n caps the number of channels the firmware manages, for a board
+# populated with fewer than eight. The count actually reported is detected at
+# run time by probing the INA230s, so this is only the upper bound.
 ###############################################################################
 
-TARGET  := usbSmartHub
-DEBUG   ?= 1
-BUILD   := build
+TARGET   := usbSmartHub
+DEBUG    ?= 1
+CHANNELS ?=
+BUILD    := build
 
 # ---------------------------------------------------------------------------
 # Paths. These are exported by the top level makefile; the defaults let this
@@ -53,6 +58,7 @@ C_SOURCES := \
   src/i2c_slave.c \
   src/stm32f4xx_it.c \
   src/syscalls.c \
+  src/trace.c \
   src/usbd_conf.c \
   src/usbd_desc.c \
   src/usbd_custom_hid_if.c \
@@ -98,6 +104,9 @@ FLOAT_ABI := -mfloat-abi=hard
 MCU := $(CPU) -mthumb $(FPU) $(FLOAT_ABI)
 
 C_DEFS := -DUSE_HAL_DRIVER -DSTM32F405xx
+ifneq ($(CHANNELS),)
+  C_DEFS += -DBOARD_MAX_CHANNELS=$(CHANNELS)u
+endif
 
 C_INCLUDES := \
   -Iinclude \

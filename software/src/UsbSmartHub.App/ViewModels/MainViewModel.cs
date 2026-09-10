@@ -15,13 +15,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly SmartHubWatcher _watcher;
     private readonly SettingsStore _settings;
     private readonly Dispatcher _dispatcher;
+    private readonly int _simulatedChannels;
     private HubViewModel? _selectedHub;
     private bool _disposed;
 
-    public MainViewModel(Dispatcher dispatcher, SettingsStore settings, int simulatedHubs = 0)
+    public MainViewModel(Dispatcher dispatcher, SettingsStore settings,
+                         int simulatedHubs = 0, int simulatedChannels = Protocol.MaxChannels)
     {
         _dispatcher = dispatcher;
         _settings = settings;
+        _simulatedChannels = simulatedChannels;
 
         _watcher = new SmartHubWatcher();
         _watcher.HubConnected += OnHubConnected;
@@ -35,7 +38,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
         });
 
-        AddSimulatedHubCommand = new RelayCommand(_ => _watcher.AddSimulatedHub());
+        AddSimulatedHubCommand = new RelayCommand(_ => _watcher.AddSimulatedHub(_simulatedChannels));
         RemoveSimulatedHubCommand = new RelayCommand(
             _ => _watcher.RemoveSimulatedHub(),
             _ => SimulationEnabled);
@@ -44,7 +47,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         for (var i = 0; i < simulatedHubs; i++)
         {
-            _watcher.AddSimulatedHub();
+            _watcher.AddSimulatedHub(_simulatedChannels);
         }
     }
 
@@ -73,7 +76,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             if (value)
             {
-                _watcher.AddSimulatedHub();
+                _watcher.AddSimulatedHub(_simulatedChannels);
             }
             else
             {

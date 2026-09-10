@@ -23,8 +23,19 @@ typedef enum {
     HUB_SRC_I2C = 1
 } hub_cmd_source_t;
 
-/** Brings up the channel GPIOs and probes all eight INA230s. */
+/**
+ * Brings up the channel GPIOs and probes the I2C bus to find out how many
+ * channels this board is actually populated with.
+ */
 void hub_core_init(I2C_HandleTypeDef *ina_i2c);
+
+/**
+ * Channels detected on this board, 1..BOARD_MAX_CHANNELS.
+ *
+ * Derived from which INA230s answer on I2C1, so a board built with fewer
+ * channels reports fewer without a firmware change.
+ */
+uint8_t hub_core_channel_count(void);
 
 /**
  * Runs one iteration of the housekeeping loop: samples FAULT inputs, refreshes

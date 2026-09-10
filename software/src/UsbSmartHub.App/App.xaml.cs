@@ -35,7 +35,7 @@ public partial class App : Application
             ? options.SimulatedHubs
             : (_settings.Settings.SimulationEnabled ? 1 : 0);
 
-        _viewModel = new MainViewModel(Dispatcher, _settings, simulatedHubs);
+        _viewModel = new MainViewModel(Dispatcher, _settings, simulatedHubs, options.SimulatedChannels);
 
         CreateTrayIcon();
 

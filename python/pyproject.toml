@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "usbsmarthub"
+version = "1.0.0"
+description = "Console client for the USB Smart Hub custom HID device"
+readme = "README.md"
+requires-python = ">=3.9"
+# No required dependencies: on Windows the HID transport falls back to a
+# built-in ctypes backend, so the tool runs with nothing installed.
+dependencies = []
+
+[project.optional-dependencies]
+# Needed on Linux and macOS, and preferred on Windows when present.
+hidapi = ["hidapi>=0.14"]
+
+[project.scripts]
+usbsmarthub = "usbsmarthub.cli:main"
+
+[tool.setuptools]
+packages = ["usbsmarthub"]
