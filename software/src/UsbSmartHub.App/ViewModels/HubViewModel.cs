@@ -1,0 +1,246 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Windows.Threading;
+using UsbSmartHub.Core;
+
+namespace UsbSmartHub.App.ViewModels;
+
+/// <summary>
+/// One hub as the UI sees it.
+///
+/// Status reports arrive on the device's read thread roughly every 20 ms. They
+/// are coalesced here and pushed to the UI on a timer instead of one dispatch
+/// per report, which keeps the render thread idle when nothing is changing.
+/// </summary>
+public sealed class HubViewModel : ObservableObject, IDisposable
+{
+    private const int UiRefreshHz = 15;
+
+    private readonly IHub _hub;
+    private readonly SettingsStore _settings;
+    private readonly Dispatcher _dispatcher;
+    private readonly DispatcherTimer _timer;
+    private StatusReport? _pending;
+    private bool _disposed;
+
+    private double _totalWatts;
+    private TimeSpan _uptime;
+    private bool _autoOff;
+
+    public HubViewModel(IHub hub, SettingsStore settings, Dispatcher dispatcher)
+    {
+        _hub = hub;
+        _settings = settings;
+        _dispatcher = dispatcher;
+
+        Channels = new ObservableCollection<ChannelViewModel>(
+            Enumerable.Range(0, Protocol.ChannelCount).Select(i => new ChannelViewModel(
+                this, i, InitialChannelName(hub, settings, i))));
+
+        AllOnCommand = new RelayCommand(() => _hub.SetChannelMask(0xFF));
+        AllOffCommand = new RelayCommand(() => _hub.SetChannelMask(0x00));
+        IdentifyCommand = new RelayCommand(() => _hub.Identify(3));
+        ClearFaultsCommand = new RelayCommand(() => _hub.ClearFaults());
+
+        _hub.StatusChanged += OnStatusChanged;
+
+        _timer = new DispatcherTimer(DispatcherPriority.Render, dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(1000.0 / UiRefreshHz),
+        };
+        _timer.Tick += (_, _) => Flush();
+        _timer.Start();
+
+        if (_hub.LastStatus is { } initial)
+        {
+            Apply(initial);
+        }
+    }
+
+    /// <summary>
+    /// A saved label wins. Failing that a simulated hub offers the name of the
+    /// load it is pretending to drive, which makes the simulation legible
+    /// without writing anything into the user's settings.
+    /// </summary>
+    private static string? InitialChannelName(IHub hub, SettingsStore settings, int channel)
+    {
+        var saved = settings.Settings.GetChannelLabel(hub.SerialNumber, channel);
+        if (!string.IsNullOrWhiteSpace(saved))
+        {
+            return saved;
+        }
+
+        return hub is SimulatedHub simulated ? simulated.GetChannelLoadName(channel) : null;
+    }
+
+    public ObservableCollection<ChannelViewModel> Channels { get; }
+
+    public RelayCommand AllOnCommand { get; }
+    public RelayCommand AllOffCommand { get; }
+    public RelayCommand IdentifyCommand { get; }
+    public RelayCommand ClearFaultsCommand { get; }
+
+    public string DevicePath => _hub.DevicePath;
+
+    /// <summary>
+    /// The saved name for this board if the user set one, otherwise whatever
+    /// the device reports over USB.
+    /// </summary>
+    public string DisplayName
+    {
+        get
+        {
+            var saved = _settings.Settings.Hubs.TryGetValue(_hub.SerialNumber, out var hubSettings)
+                ? hubSettings.Name
+                : null;
+
+            return string.IsNullOrWhiteSpace(saved) ? _hub.ProductName : saved;
+        }
+        set
+        {
+            var trimmed = value?.Trim() ?? string.Empty;
+            var hubSettings = _settings.Settings.ForHub(_hub.SerialNumber);
+
+            // Storing the device's own name would freeze it, so an empty or
+            // unchanged entry clears the override instead.
+            hubSettings.Name = string.IsNullOrWhiteSpace(trimmed) || trimmed == _hub.ProductName
+                ? null
+                : trimmed;
+
+            _settings.SaveDeferred();
+            OnPropertyChanged();
+        }
+    }
+
+    public string ProductName => _hub.ProductName;
+
+    /// <summary>True when this entry is the built in simulator, not a real board.</summary>
+    public bool IsSimulated => _hub.IsSimulated;
+
+    public string SerialNumber => _hub.SerialNumber;
+
+    /// <summary>Last six characters of the serial, enough to tell boards apart.</summary>
+    public string ShortSerial => SerialNumber.Length <= 6
+        ? SerialNumber
+        : SerialNumber[^6..];
+
+    public string FirmwareVersion => _hub.Info?.FirmwareVersion ?? "unknown";
+
+    public string HardwareRevision => _hub.Info is { } info ? $"rev {info.HardwareRevision}" : "";
+
+    public string ShuntDescription => _hub.Info is { } info
+        ? $"{info.ShuntMilliohms:F0} mOhm shunt"
+        : "";
+
+    public double TotalWatts
+    {
+        get => _totalWatts;
+        private set
+        {
+            if (SetProperty(ref _totalWatts, value))
+            {
+                OnPropertyChanged(nameof(TotalWattsText));
+            }
+        }
+    }
+
+    public string TotalWattsText => _totalWatts.ToString("F2");
+
+    public TimeSpan Uptime
+    {
+        get => _uptime;
+        private set
+        {
+            if (SetProperty(ref _uptime, value))
+            {
+                OnPropertyChanged(nameof(UptimeText));
+            }
+        }
+    }
+
+    public string UptimeText => _uptime.TotalDays >= 1
+        ? $"{(int)_uptime.TotalDays}d {_uptime.Hours:00}:{_uptime.Minutes:00}"
+        : $"{(int)_uptime.TotalHours:00}:{_uptime.Minutes:00}:{_uptime.Seconds:00}";
+
+    public int ChannelsOn => Channels.Count(c => c.IsOn);
+
+    public bool HasFault => Channels.Any(c => c.IsFaulted);
+
+    /// <summary>When set, the firmware latches a faulting channel off.</summary>
+    public bool AutoOff
+    {
+        get => _autoOff;
+        set
+        {
+            if (SetProperty(ref _autoOff, value))
+            {
+                _hub.SetAutoOff(value);
+            }
+        }
+    }
+
+    internal void SetChannel(int index, bool on) => _hub.SetChannel(index, on);
+
+    /// <summary>Persists a channel label. Called by the channel view model.</summary>
+    internal void OnChannelNameChanged(int index, string name)
+    {
+        _settings.Settings.SetChannelLabel(_hub.SerialNumber, index, name);
+        _settings.SaveDeferred();
+    }
+
+    private void OnStatusChanged(object? sender, StatusReport status)
+    {
+        // Keep only the newest report; anything older is already stale.
+        System.Threading.Volatile.Write(ref _pending, status);
+    }
+
+    private void Flush()
+    {
+        var status = System.Threading.Interlocked.Exchange(ref _pending, null);
+        if (status is not null)
+        {
+            Apply(status);
+        }
+    }
+
+    private void Apply(StatusReport status)
+    {
+        foreach (var channel in Channels)
+        {
+            channel.Update(status);
+        }
+
+        TotalWatts = status.Channels.Sum(c => c.Watts);
+        Uptime = TimeSpan.FromMilliseconds(status.UptimeMs);
+
+        if (_autoOff != status.Flags.HasFlag(HubFlags.AutoOff))
+        {
+            _autoOff = status.Flags.HasFlag(HubFlags.AutoOff);
+            OnPropertyChanged(nameof(AutoOff));
+        }
+
+        OnPropertyChanged(nameof(ChannelsOn));
+        OnPropertyChanged(nameof(HasFault));
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _hub.StatusChanged -= OnStatusChanged;
+
+        if (_dispatcher.CheckAccess())
+        {
+            _timer.Stop();
+        }
+        else
+        {
+            _dispatcher.Invoke(() => _timer.Stop());
+        }
+    }
+}

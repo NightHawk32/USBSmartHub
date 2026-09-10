@@ -1,0 +1,86 @@
+{
+  "version": "2.0.0",
+  "options": {
+    "cwd": "${workspaceFolder}"
+  },
+  "presentation": {
+    "panel": "shared",
+    "clear": true
+  },
+  "tasks": [
+    {
+      "label": "sdk: install toolchains",
+      "detail": "Downloads the Arm toolchain and the STM32 sources into ./tools",
+      "type": "shell",
+      "command": "make all_sdk_install",
+      "problemMatcher": []
+    },
+    {
+      "label": "firmware: build",
+      "detail": "Debug build of the STM32F405 firmware",
+      "type": "shell",
+      "command": "make firmware",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "firmware: build release",
+      "type": "shell",
+      "command": "make -C firmware DEBUG=0",
+      "group": "build",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "firmware: clean",
+      "type": "shell",
+      "command": "make firmware_clean",
+      "problemMatcher": []
+    },
+    {
+      "label": "firmware: size",
+      "type": "shell",
+      "command": "make size",
+      "problemMatcher": []
+    },
+    {
+      "label": "firmware: flash (J-Link)",
+      "type": "shell",
+      "command": "make flash",
+      "dependsOn": "firmware: build",
+      "problemMatcher": []
+    },
+    {
+      "label": "firmware: erase (J-Link)",
+      "type": "shell",
+      "command": "make -C firmware erase",
+      "problemMatcher": []
+    },
+    {
+      "label": "software: build",
+      "detail": "Builds the WPF application",
+      "type": "shell",
+      "command": "dotnet build software/UsbSmartHub.sln -c Debug",
+      "group": "build",
+      "problemMatcher": ["$msCompile"]
+    },
+    {
+      "label": "software: run",
+      "type": "shell",
+      "command": "dotnet run --project software/src/UsbSmartHub.App -c Debug",
+      "problemMatcher": []
+    },
+    {
+      "label": "software: run (simulation)",
+      "detail": "Runs the app against a simulated hub, no hardware needed",
+      "type": "shell",
+      "command": "dotnet run --project software/src/UsbSmartHub.App -c Debug -- --simulate",
+      "problemMatcher": []
+    },
+    {
+      "label": "build all",
+      "dependsOrder": "sequence",
+      "dependsOn": ["firmware: build", "software: build"],
+      "problemMatcher": []
+    }
+  ]
+}

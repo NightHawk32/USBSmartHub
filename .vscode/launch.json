@@ -1,0 +1,72 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Firmware: debug (J-Link)",
+      "cwd": "${workspaceFolder}",
+      "type": "cortex-debug",
+      "request": "launch",
+      "servertype": "jlink",
+      "device": "STM32F405RG",
+      "interface": "swd",
+      "executable": "${workspaceFolder}/firmware/build/usbSmartHub.elf",
+      "preLaunchTask": "firmware: build",
+      "runToEntryPoint": "main",
+      "svdFile": "${workspaceFolder}/tools/svd/STM32F405.svd",
+      "armToolchainPath": "${workspaceFolder}/tools/arm-gnu-toolchain-14.2.rel1-mingw-w64-i686-arm-none-eabi/bin",
+      "gdbPath": "${workspaceFolder}/tools/arm-gnu-toolchain-14.2.rel1-mingw-w64-i686-arm-none-eabi/bin/arm-none-eabi-gdb.exe",
+      "//": "SWO is unusable on this board: the TC2030 pin 6 goes to PA15, and PB3/TRACESWO is taken by EN_CH8. RTT is the debug console instead. See docs/hardware.md.",
+      "rttConfig": {
+        "enabled": true,
+        "address": "auto",
+        "decoders": [
+          {
+            "label": "RTT",
+            "port": 0,
+            "type": "console"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Firmware: attach (J-Link)",
+      "cwd": "${workspaceFolder}",
+      "type": "cortex-debug",
+      "request": "attach",
+      "servertype": "jlink",
+      "device": "STM32F405RG",
+      "interface": "swd",
+      "executable": "${workspaceFolder}/firmware/build/usbSmartHub.elf",
+      "svdFile": "${workspaceFolder}/tools/svd/STM32F405.svd",
+      "armToolchainPath": "${workspaceFolder}/tools/arm-gnu-toolchain-14.2.rel1-mingw-w64-i686-arm-none-eabi/bin",
+      "gdbPath": "${workspaceFolder}/tools/arm-gnu-toolchain-14.2.rel1-mingw-w64-i686-arm-none-eabi/bin/arm-none-eabi-gdb.exe"
+    },
+    {
+      "name": "Software: debug WPF app",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "software: build",
+      "program": "${workspaceFolder}/software/src/UsbSmartHub.App/bin/Debug/net8.0-windows/UsbSmartHub.dll",
+      "cwd": "${workspaceFolder}/software/src/UsbSmartHub.App",
+      "console": "internalConsole",
+      "stopAtEntry": false
+    },
+    {
+      "name": "Software: debug WPF app (simulation)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "software: build",
+      "program": "${workspaceFolder}/software/src/UsbSmartHub.App/bin/Debug/net8.0-windows/UsbSmartHub.dll",
+      "args": ["--simulate"],
+      "cwd": "${workspaceFolder}/software/src/UsbSmartHub.App",
+      "console": "internalConsole",
+      "stopAtEntry": false
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Firmware + software",
+      "configurations": ["Firmware: debug (J-Link)", "Software: debug WPF app"]
+    }
+  ]
+}

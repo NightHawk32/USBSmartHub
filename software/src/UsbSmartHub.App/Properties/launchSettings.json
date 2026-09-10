@@ -1,0 +1,20 @@
+{
+  "profiles": {
+    "USB Smart Hub": {
+      "commandName": "Project",
+      "commandLineArgs": ""
+    },
+    "Simulation (1 hub)": {
+      "commandName": "Project",
+      "commandLineArgs": "--simulate"
+    },
+    "Simulation (3 hubs)": {
+      "commandName": "Project",
+      "commandLineArgs": "--simulate=3"
+    },
+    "Start in tray": {
+      "commandName": "Project",
+      "commandLineArgs": "--background"
+    }
+  }
+}

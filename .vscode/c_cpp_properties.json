@@ -1,0 +1,26 @@
+{
+  "version": 4,
+  "configurations": [
+    {
+      "name": "STM32F405",
+      "compilerPath": "${workspaceFolder}/tools/arm-gnu-toolchain-14.2.rel1-mingw-w64-i686-arm-none-eabi/bin/arm-none-eabi-gcc.exe",
+      "compilerArgs": [
+        "-mcpu=cortex-m4",
+        "-mthumb",
+        "-mfpu=fpv4-sp-d16",
+        "-mfloat-abi=hard"
+      ],
+      "cStandard": "c11",
+      "intelliSenseMode": "gcc-arm",
+      "defines": ["USE_HAL_DRIVER", "STM32F405xx", "DEBUG"],
+      "includePath": [
+        "${workspaceFolder}/firmware/include",
+        "${workspaceFolder}/tools/cmsis_core/Include",
+        "${workspaceFolder}/tools/cmsis_device_f4/Include",
+        "${workspaceFolder}/tools/stm32f4xx_hal_driver/Inc",
+        "${workspaceFolder}/tools/stm32_mw_usb_device/Core/Inc",
+        "${workspaceFolder}/tools/stm32_mw_usb_device/Class/CustomHID/Inc"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>UsbSmartHub.Core</RootNamespace>
+    <AssemblyName>UsbSmartHub.Core</AssemblyName>
+    <Description>Transport and protocol layer for the USB Smart Hub HID device.</Description>
+  </PropertyGroup>
+</Project>

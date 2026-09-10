@@ -1,0 +1,188 @@
+# USB Smart Hub
+
+An eight channel switched 5 V distribution board, its STM32 firmware, and a
+Windows desktop application to drive it.
+
+Each channel has its own load switch and its own current monitor, so every port
+can be switched independently and its voltage, current and power read back
+live. The board is controlled either from a PC over a vendor defined USB HID
+interface, or from another microcontroller over an I2C slave port. Both paths
+reach the same state in the firmware, so a PC and an embedded controller can
+share one board without disagreeing about it.
+
+![The desktop application](docs/images/app.png)
+
+## Hardware
+
+| | |
+| --- | --- |
+| MCU | STM32F405RGT6, 168 MHz, USB FS device |
+| Channels | 8, TPS25210 load switch with adjustable current limit and FAULT |
+| Sensing | INA230 per channel across a 33 mΩ shunt |
+| Range | up to about 2.48 A per channel, 100 µA resolution, 1.25 mV bus steps |
+| Control | USB HID, and I2C slave at address 0x42 on the H1 connector |
+| Debug | TC2030 SWD header |
+
+`docs/hardware.md` has the full pin map, the INA230 address derivation, and
+four review notes about the current netlist worth reading before the next spin.
+
+## Repository layout
+
+```
+firmware/     STM32F405 firmware, GNU make + arm-none-eabi
+software/     Visual Studio solution: WPF app and its transport library
+hardware/     the netlist this design was derived from
+docs/         hardware reference and wire protocol
+scripts/      build helpers
+.vscode/      build tasks and J-Link debug targets
+```
+
+## Getting started
+
+### 1. Install the toolchains
+
+Nothing is installed system wide. Everything lands in `./tools`, which is
+ignored by git.
+
+```sh
+make all_sdk_install
+```
+
+That fetches the Arm GNU Toolchain, the four STM32 source packages (CMSIS core,
+the F4 CMSIS device, the F4 HAL and the USB device middleware), and the
+STM32F405 SVD used by the debugger's register view. Individual targets are
+`arm_sdk_install`, `stm32_sdk_install` and `svd_install`.
+
+Requirements: `make`, `curl`, `python3`, and the .NET SDK for the application.
+
+### 2. Build
+
+```sh
+make firmware      # -> firmware/build/usbSmartHub.elf, .hex, .bin
+make software      # -> the WPF application
+make all           # both
+```
+
+`make -C firmware DEBUG=0` builds the size optimised firmware. The debug build
+is about 27 KB of the 1 MB flash and 6 KB of the 128 KB RAM.
+
+### 3. Flash and debug
+
+```sh
+make flash         # J-Link, device STM32F405RG, SWD
+```
+
+In VS Code, install the recommended extensions and pick **Firmware: debug
+(J-Link)**. It builds first, loads, and breaks at `main`, with the peripheral
+register view populated from the SVD.
+
+The debug console runs over J-Link RTT rather than SWO. SWO is not usable on
+this board: the TC2030 brings it out on PA15, and PB3/TRACESWO is taken by
+`EN_CH8`. See the review notes in `docs/hardware.md`.
+
+## The desktop application
+
+`software/UsbSmartHub.sln` opens in Visual Studio 2022 or later, and builds with
+`dotnet build` on the command line. It targets .NET 8 and has **no NuGet
+dependencies**: the HID transport is written directly against the Win32 HID API
+so a restore works offline.
+
+| Project | What it is |
+| --- | --- |
+| `UsbSmartHub.Core` | protocol, HID transport, device discovery, the simulator |
+| `UsbSmartHub.App` | the WPF user interface |
+
+What it does:
+
+- **Finds hubs on its own.** It watches for device arrival and removal and
+  connects without being asked. Several hubs on one machine are supported and
+  listed side by side; they are told apart by the serial number the firmware
+  derives from the STM32 unique device ID.
+- **Runs in the background.** Closing the window hides it in the notification
+  area and monitoring continues. Exit from the tray menu. `--background` starts
+  it hidden.
+- **Shows voltage, current and power per channel**, with a bar scaled to the
+  2.5 A the sensing hardware can express, and switches each channel on or off.
+- **Names ports.** Every channel and every hub can be given a label, saved per
+  serial number so it follows the board to a different USB port.
+- **Simulates hardware.** See below.
+
+### Launch options
+
+| Switch | Effect |
+| --- | --- |
+| `--simulate` | start with one simulated hub |
+| `--simulate=3` | start with three |
+| `--background` | start hidden in the notification area |
+
+Visual Studio's launch profile dropdown offers all of these.
+
+### Simulation mode
+
+The **Simulation** switch at the bottom of the device list adds a synthetic hub,
+so the whole application can be driven with no hardware attached.
+
+It is not a stub returning fixed numbers. It models the parts that shape what
+the display shows: a 5.05 V rail, the 33 mΩ shunt plus the switch's on
+resistance so voltage sags under load, a first order current ramp when a channel
+is switched on, noise at roughly the INA230's resolution, and a current limit
+that latches a fault. Each channel is given a plausible load, and one of them
+deliberately draws more than the limit so the fault path is reachable.
+
+Simulated hubs go through exactly the same interface as real ones, so nothing
+downstream special cases them, and they are marked with a `SIM` badge so they
+are never mistaken for hardware.
+
+### Settings
+
+Written to `%APPDATA%\usbSmartHub\settings.json`:
+
+```json
+{
+  "Version": 1,
+  "StartMinimised": false,
+  "SimulationEnabled": false,
+  "Hubs": {
+    "2F0031000E51383438353334": {
+      "Name": "Bench hub A",
+      "ChannelLabels": { "0": "Raspberry Pi 5", "1": "Pixel 8 charger" }
+    }
+  }
+}
+```
+
+Saves are debounced and written through a temporary file, so typing a label does
+not hit the disk on every keystroke and an interrupted write cannot leave a
+half written config behind. A damaged file is discarded and replaced with
+defaults rather than stopping the application from starting.
+
+## Controlling the hub from your own code
+
+The full wire protocol is in `docs/protocol.md`. The short version:
+
+**Over USB HID**, the device enumerates as VID `0x1209` PID `0x5B01` on vendor
+usage page `0xFF00`. It pushes a 64 byte status report every 20 ms and accepts
+command reports back.
+
+**Over I2C**, it answers at 7-bit address `0x42` on the H1 connector. Write a
+register pointer, then read or write; the pointer auto-increments. To switch
+channel 3 on:
+
+```
+S 0x84 0x12 0x01 0x02 0x01 P
+```
+
+To read all eight channels in one burst:
+
+```
+S 0x84 0x20 Sr 0x85 <read 48 bytes> P
+```
+
+Fit your own pull-ups on that bus; the board has none.
+
+## A note on USB identifiers
+
+`0x1209` is the [pid.codes](https://pid.codes) community vendor ID and
+`0x5B01` is a placeholder. Register a product ID, or use your own vendor ID,
+before these boards leave the lab. Both are defined once in
+`firmware/include/hub_protocol.h` and mirrored in `Protocol.cs`.

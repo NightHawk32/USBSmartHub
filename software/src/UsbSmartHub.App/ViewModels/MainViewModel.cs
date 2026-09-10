@@ -1,0 +1,194 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Windows.Threading;
+using UsbSmartHub.Core;
+
+namespace UsbSmartHub.App.ViewModels;
+
+/// <summary>
+/// Tracks every hub plugged into this machine and exposes the one the user is
+/// currently looking at.
+/// </summary>
+public sealed class MainViewModel : ObservableObject, IDisposable
+{
+    private readonly SmartHubWatcher _watcher;
+    private readonly SettingsStore _settings;
+    private readonly Dispatcher _dispatcher;
+    private HubViewModel? _selectedHub;
+    private bool _disposed;
+
+    public MainViewModel(Dispatcher dispatcher, SettingsStore settings, int simulatedHubs = 0)
+    {
+        _dispatcher = dispatcher;
+        _settings = settings;
+
+        _watcher = new SmartHubWatcher();
+        _watcher.HubConnected += OnHubConnected;
+        _watcher.HubDisconnected += OnHubDisconnected;
+
+        AllHubsOffCommand = new RelayCommand(() =>
+        {
+            foreach (var hub in Hubs)
+            {
+                hub.AllOffCommand.Execute(null);
+            }
+        });
+
+        AddSimulatedHubCommand = new RelayCommand(_ => _watcher.AddSimulatedHub());
+        RemoveSimulatedHubCommand = new RelayCommand(
+            _ => _watcher.RemoveSimulatedHub(),
+            _ => SimulationEnabled);
+
+        _watcher.Rescan();
+
+        for (var i = 0; i < simulatedHubs; i++)
+        {
+            _watcher.AddSimulatedHub();
+        }
+    }
+
+    public ObservableCollection<HubViewModel> Hubs { get; } = [];
+
+    public RelayCommand AllHubsOffCommand { get; }
+
+    public RelayCommand AddSimulatedHubCommand { get; }
+
+    public RelayCommand RemoveSimulatedHubCommand { get; }
+
+    /// <summary>
+    /// Drives the simulation switch in the device rail. Turning it on adds one
+    /// simulated hub, turning it off removes every simulated hub, so the UI can
+    /// be exercised end to end with no hardware present.
+    /// </summary>
+    public bool SimulationEnabled
+    {
+        get => _watcher.SimulatedCount > 0;
+        set
+        {
+            if (value == SimulationEnabled)
+            {
+                return;
+            }
+
+            if (value)
+            {
+                _watcher.AddSimulatedHub();
+            }
+            else
+            {
+                _watcher.RemoveAllSimulatedHubs();
+            }
+
+            _settings.Settings.SimulationEnabled = value;
+            _settings.SaveDeferred();
+
+            OnPropertyChanged();
+        }
+    }
+
+    public int SimulatedHubCount => _watcher.SimulatedCount;
+
+    public HubViewModel? SelectedHub
+    {
+        get => _selectedHub;
+        set
+        {
+            if (SetProperty(ref _selectedHub, value))
+            {
+                OnPropertyChanged(nameof(HasSelection));
+            }
+        }
+    }
+
+    public bool HasSelection => _selectedHub is not null;
+
+    public bool HasAnyHub => Hubs.Count > 0;
+
+    /// <summary>Combined draw across every connected hub, for the tray tooltip.</summary>
+    public double TotalWatts => Hubs.Sum(h => h.TotalWatts);
+
+    public string StatusLine => Hubs.Count switch
+    {
+        0 => "No hub connected",
+        1 => "1 hub connected",
+        var n => $"{n} hubs connected",
+    };
+
+    /// <summary>
+    /// Asks the watcher to look again, which the window calls when Windows
+    /// reports a device change.
+    /// </summary>
+    public void Rescan() => _watcher.Rescan();
+
+    private void OnHubConnected(object? sender, IHub hub)
+    {
+        _dispatcher.Invoke(() =>
+        {
+            if (_disposed || Hubs.Any(h => h.DevicePath == hub.DevicePath))
+            {
+                return;
+            }
+
+            var vm = new HubViewModel(hub, _settings, _dispatcher);
+            Hubs.Add(vm);
+
+            SelectedHub ??= vm;
+
+            RaiseSetChanged();
+        });
+    }
+
+    private void OnHubDisconnected(object? sender, IHub hub)
+    {
+        _dispatcher.Invoke(() =>
+        {
+            var vm = Hubs.FirstOrDefault(h => h.DevicePath == hub.DevicePath);
+            if (vm is null)
+            {
+                return;
+            }
+
+            Hubs.Remove(vm);
+            vm.Dispose();
+
+            if (ReferenceEquals(SelectedHub, vm))
+            {
+                SelectedHub = Hubs.FirstOrDefault();
+            }
+
+            RaiseSetChanged();
+        });
+    }
+
+    private void RaiseSetChanged()
+    {
+        OnPropertyChanged(nameof(HasAnyHub));
+        OnPropertyChanged(nameof(StatusLine));
+        OnPropertyChanged(nameof(SimulationEnabled));
+        OnPropertyChanged(nameof(SimulatedHubCount));
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        _settings.SaveNow();
+
+        _watcher.HubConnected -= OnHubConnected;
+        _watcher.HubDisconnected -= OnHubDisconnected;
+        _watcher.Dispose();
+
+        foreach (var hub in Hubs)
+        {
+            hub.Dispose();
+        }
+
+        Hubs.Clear();
+    }
+}

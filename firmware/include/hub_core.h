@@ -1,0 +1,55 @@
+/**
+ * @file    hub_core.h
+ * @brief   Channel state, measurement polling and command dispatch.
+ *
+ * This is the one place that owns the hub state. Both transports, USB HID and
+ * the I2C slave, are thin shells that call hub_core_execute() and read the
+ * cached status snapshot, so the two interfaces can never drift apart.
+ */
+#ifndef HUB_CORE_H
+#define HUB_CORE_H
+
+#include <stdint.h>
+#include "hub_protocol.h"
+#include "stm32f4xx_hal.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** Where a command arrived from, used only for diagnostics and flags. */
+typedef enum {
+    HUB_SRC_USB = 0,
+    HUB_SRC_I2C = 1
+} hub_cmd_source_t;
+
+/** Brings up the channel GPIOs and probes all eight INA230s. */
+void hub_core_init(I2C_HandleTypeDef *ina_i2c);
+
+/**
+ * Runs one iteration of the housekeeping loop: samples FAULT inputs, refreshes
+ * one INA230 per call, drives the LEDs and rebuilds the status snapshot.
+ * Safe to call as fast as the main loop spins.
+ */
+void hub_core_poll(void);
+
+/**
+ * Applies a command. Returns 0 on success, negative when the command or its
+ * arguments were rejected.
+ */
+int hub_core_execute(uint8_t cmd, uint8_t arg0, uint8_t arg1, hub_cmd_source_t src);
+
+/** Latest status snapshot. Never NULL. */
+const hub_status_report_t *hub_core_status(void);
+
+/** Fills the feature report describing this board. */
+void hub_core_fill_info(hub_info_report_t *info);
+
+/** Current enable mask, exposed for the I2C register map. */
+uint8_t hub_core_enable_mask(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* HUB_CORE_H */

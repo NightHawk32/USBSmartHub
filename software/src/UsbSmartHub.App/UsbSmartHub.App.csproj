@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <!-- Only for the tray NotifyIcon, which WPF has no equivalent of. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>UsbSmartHub.App</RootNamespace>
+    <AssemblyName>UsbSmartHub</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Description>Desktop control panel for USB Smart Hub boards.</Description>
+    <StartupObject>UsbSmartHub.App.App</StartupObject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UsbSmartHub.Core\UsbSmartHub.Core.csproj" />
+  </ItemGroup>
+</Project>

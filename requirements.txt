@@ -1,0 +1,24 @@
+- we Need two subfolders: one for the C# wpf pc Software, one for the Firmware of the device
+
+# Tools
+- we Need a proper repo with readme and gitignore
+- the Hardware will be debugged with VSCode, JLINK and Cortex debug. Create compile Tasks and debug Targets
+- make sure that the ARM toolchain can be installed via the makefile make arm_sdk_install, as in wingflight
+
+# Firmware
+- create a custom HID device 
+- use the netlist for the implementation
+- the Firmware shall be able to switch on and off devices, provide current and voltage Information and PG Status
+- the I2C interface shall also expose the data and allow Control
+- the nunmber of channels shall be configurable via the Firmware, and the Firmware shall be able to detect the number of channels on the device based on the number of devices connected to the I2C bus.
+
+# WPF Software
+- dark Skin, very modern design
+- be able to connect to custom HID device
+- shall run in the Background and Auto detect to the HUB. We may use multiple hubs on the same System
+- Show power, current and voltage for each channel, allow switching each channel on and off 
+- we need the option to set a label for each channel, and save the settings to a config file
+- the application shall be developed using visual studio, so include a proper solution file and project files for the WPF application
+
+# Python application
+- create a python console application to communicate with the custom HID device

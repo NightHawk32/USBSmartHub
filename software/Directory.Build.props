@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <WarningsAsErrors />
+    <AnalysisLevel>latest</AnalysisLevel>
+    <Version>1.0.0</Version>
+    <Company>usbSmartHub</Company>
+    <Product>USB Smart Hub</Product>
+    <!-- This solution deliberately carries no NuGet dependencies: the HID
+         transport is hand written against Win32 so restore works offline. -->
+  </PropertyGroup>
+</Project>

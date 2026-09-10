@@ -1,0 +1,22 @@
+# Normalise to LF in the repository, check out native on Windows.
+* text=auto
+
+# These are consumed by make and by sh, which do not tolerate CRLF.
+Makefile        text eol=lf
+*.mk            text eol=lf
+*.sh            text eol=lf
+*.py            text eol=lf
+*.ld            text eol=lf
+*.s             text eol=lf
+*.S             text eol=lf
+
+# Visual Studio rewrites these with CRLF whatever we do.
+*.sln           text eol=crlf
+*.csproj        text eol=crlf
+*.props         text eol=crlf
+
+# Never touched.
+*.png           binary
+*.ico           binary
+*.svd           binary
+*.net           binary

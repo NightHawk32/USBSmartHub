@@ -1,0 +1,22 @@
+{
+  "files.associations": {
+    "*.h": "c",
+    "*.ld": "plaintext"
+  },
+  "files.exclude": {
+    "**/tools": true,
+    "**/downloads": true
+  },
+  "search.exclude": {
+    "tools": true,
+    "downloads": true,
+    "**/bin": true,
+    "**/obj": true,
+    "firmware/build": true
+  },
+  "C_Cpp.default.configurationProvider": "ms-vscode.cpptools",
+  "cortex-debug.variableUseNaturalFormat": true,
+  "//": "Set this if JLinkGDBServerCL is not on PATH, e.g. C:/Program Files/SEGGER/JLink/JLinkGDBServerCL.exe",
+  "cortex-debug.JLinkGDBServerPath": "JLinkGDBServerCL",
+  "dotnet.defaultSolution": "software/UsbSmartHub.sln"
+}
