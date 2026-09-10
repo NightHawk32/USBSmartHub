@@ -115,6 +115,9 @@ What it does:
   it hidden.
 - **Shows voltage, current and power per channel**, with a bar scaled to the
   2.5 A the sensing hardware can express, and switches each channel on or off.
+- **Shows the switch's own status**: `LIMIT` while a channel is pulling its
+  FAULT pin low, `FAULT` once that has latched, and `NO SENSOR` when a current
+  monitor is not answering.
 - **Names ports.** Every channel and every hub can be given a label, saved per
   serial number so it follows the board to a different USB port.
 - **Simulates hardware.** See below.

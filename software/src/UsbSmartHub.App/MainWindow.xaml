@@ -301,6 +301,7 @@
                                                                    Margin="5,0,0,0"
                                                                    FontSize="10" FontWeight="SemiBold"
                                                                    VerticalAlignment="Center"
+                                                                   ToolTip="{Binding StatusTooltip}"
                                                                    Foreground="{Binding State, Converter={StaticResource StateBrush}}"/>
                                                     </StackPanel>
 

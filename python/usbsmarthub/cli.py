@@ -68,34 +68,63 @@ def _format_watts(watts: float) -> str:
     return f"{watts:7.2f} W "
 
 
-def _channel_state(status: proto.StatusReport, ch: int) -> str:
+def _channel_state_plain(status: proto.StatusReport, ch: int) -> str:
+    """The state word, without colour, so column widths can be computed."""
     if status.is_faulted(ch):
-        return _red("FAULT")
+        return "FAULT"
+    if status.is_enabled(ch) and not status.is_power_good(ch):
+        # The switch is complaining right now but the firmware has not latched
+        # a fault yet: this is what current limit looks like as it happens.
+        return "LIMIT"
     if not status.is_online(ch):
-        return _yellow("NO SENSOR")
-    return _green("ON") if status.is_enabled(ch) else _dim("off")
+        return "NO SENSOR"
+    return "ON" if status.is_enabled(ch) else "off"
+
+
+def _channel_state(status: proto.StatusReport, ch: int) -> str:
+    plain = _channel_state_plain(status, ch)
+    if plain == "FAULT":
+        return _red(plain)
+    if plain in ("LIMIT", "NO SENSOR"):
+        return _yellow(plain)
+    if plain == "ON":
+        return _green(plain)
+    return _dim(plain)
+
+
+#: Width of the rules under the table header, matching the columns below.
+_RULE = "-" * 62
 
 
 def _print_status_table(status: proto.StatusReport, header: bool = True) -> None:
     if header:
-        print(f"{'CH':>3}  {'STATE':<10}  {'VOLTAGE':>10}  {'CURRENT':>12}  {'POWER':>11}")
-        print(_dim("-" * 54))
+        print(f"{'CH':>3}  {'STATE':<10} {'PG':<4} "
+              f"{'VOLTAGE':>10}  {'CURRENT':>12}  {'POWER':>11}")
+        print(_dim(_RULE))
 
     for ch in range(status.channel_count):
         meas = status.channels[ch]
+
         # The state column carries colour escapes, so pad it by hand: str.ljust
         # would count the escape bytes as visible width.
+        plain = _channel_state_plain(status, ch)
         state = _channel_state(status, ch)
-        plain = ("FAULT" if status.is_faulted(ch)
-                 else "NO SENSOR" if not status.is_online(ch)
-                 else "ON" if status.is_enabled(ch) else "off")
         pad = " " * max(0, 10 - len(plain))
 
-        print(f"{ch + 1:>3}  {state}{pad}  "
+        # The raw FAULT pin, which is only meaningful while the channel is on.
+        if not status.is_enabled(ch):
+            pg = _dim(" -  ")
+        elif status.is_power_good(ch):
+            pg = _green(" ok ")
+        else:
+            pg = _red("low ")
+
+        print(f"{ch + 1:>3}  {state}{pad} {pg} "
               f"{meas.volts:8.3f} V  {_format_amps(meas.amps)}  {_format_watts(meas.watts)}")
 
-    print(_dim("-" * 54))
-    print(f"{'':>3}  {'total':<10}  {'':>10}  {'':>12}  {_format_watts(status.total_watts)}")
+    print(_dim(_RULE))
+    print(f"{'':>3}  {'total':<10} {'':<4} {'':>10}  {'':>12}  "
+          f"{_format_watts(status.total_watts)}")
 
 
 def _warn_about_flags(status: proto.StatusReport) -> None:
@@ -242,7 +271,9 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     payload = bytearray(proto.REPORT_PAYLOAD_SIZE)
     payload[0] = 0x2A                       # sequence
     payload[1] = 0b0000_1011                # enable mask: 1, 2, 4
-    payload[2] = 0b0000_1101                # power good: 1, 3, 4
+    # Power good only on channel 1. Channel 2 is latched faulted, channel 4 is
+    # pulling FAULT low without a latch yet, which is the LIMIT state.
+    payload[2] = 0b0000_0001
     payload[3] = 0b0000_0010                # fault: channel 2
     payload[4] = 0b0000_1111                # online: all four sensors
     payload[5] = channel_count
@@ -273,6 +304,12 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     check("enabled(0)", status.is_enabled(0), True)
     check("enabled(2)", status.is_enabled(2), False)
     check("faulted(1)", status.is_faulted(1), True)
+    check("power_good(0)", status.is_power_good(0), True)
+    check("power_good(1)", status.is_power_good(1), False)
+    check("state ch1", _channel_state_plain(status, 0), "ON")
+    check("state ch2", _channel_state_plain(status, 1), "FAULT")
+    check("state ch3", _channel_state_plain(status, 2), "off")
+    check("state ch4", _channel_state_plain(status, 3), "LIMIT")
     check("online(3)", status.is_online(3), True)
     check("ch0 volts", round(status.channels[0].volts, 3), 5.050)
     check("ch0 amps", round(status.channels[0].amps, 4), 0.0042)

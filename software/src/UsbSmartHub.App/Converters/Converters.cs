@@ -17,6 +17,7 @@ public sealed class ChannelStateToBrushConverter : IValueConverter
         var key = state switch
         {
             ChannelState.Fault => "FaultBrush",
+            ChannelState.CurrentLimit => "WarnBrush",
             ChannelState.SensorMissing => "WarnBrush",
             ChannelState.On => "LiveBrush",
             _ => "TextMutedBrush",

@@ -7,7 +7,17 @@ public enum ChannelState
 {
     Off,
     On,
+
+    /// <summary>
+    /// Enabled, and the load switch is pulling its FAULT pin low right now,
+    /// but the firmware has not latched a fault yet. This is what a channel
+    /// looks like while it is in current limit.
+    /// </summary>
+    CurrentLimit,
+
+    /// <summary>A latched fault; clear it or switch the channel off and on.</summary>
     Fault,
+
     /// <summary>The INA230 for this channel is not answering on I2C.</summary>
     SensorMissing,
 }
@@ -26,6 +36,7 @@ public sealed class ChannelViewModel : ObservableObject
     private string _name = string.Empty;
     private bool _isOn;
     private bool _isFaulted;
+    private bool _isPowerGood = true;
     private bool _isSensorOnline = true;
     private double _volts;
     private double _amps;
@@ -89,6 +100,25 @@ public sealed class ChannelViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(State));
                 OnPropertyChanged(nameof(StatusText));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The raw state of the load switch's FAULT pin: true means the switch is
+    /// not complaining. Unlike <see cref="IsFaulted"/> this is not latched, so
+    /// it follows the hardware directly.
+    /// </summary>
+    public bool IsPowerGood
+    {
+        get => _isPowerGood;
+        private set
+        {
+            if (SetProperty(ref _isPowerGood, value))
+            {
+                OnPropertyChanged(nameof(State));
+                OnPropertyChanged(nameof(StatusText));
+                OnPropertyChanged(nameof(StatusTooltip));
             }
         }
     }
@@ -170,6 +200,7 @@ public sealed class ChannelViewModel : ObservableObject
         get
         {
             if (IsFaulted) return ChannelState.Fault;
+            if (IsOn && !IsPowerGood) return ChannelState.CurrentLimit;
             if (!IsSensorOnline) return ChannelState.SensorMissing;
             return IsOn ? ChannelState.On : ChannelState.Off;
         }
@@ -178,9 +209,25 @@ public sealed class ChannelViewModel : ObservableObject
     public string StatusText => State switch
     {
         ChannelState.Fault => "FAULT",
+        ChannelState.CurrentLimit => "LIMIT",
         ChannelState.SensorMissing => "NO SENSOR",
         ChannelState.On => "ON",
         _ => "OFF",
+    };
+
+    /// <summary>Spells out what the status chip means, including the raw PG pin.</summary>
+    public string StatusTooltip => State switch
+    {
+        ChannelState.Fault =>
+            "Latched fault. The switch went into current limit or thermal shutdown. "
+            + "Use Clear faults, or switch the channel off and on again.",
+        ChannelState.CurrentLimit =>
+            "The load switch is signalling not power good: it is in current limit right now.",
+        ChannelState.SensorMissing =>
+            "The current monitor for this channel is not answering on I2C. "
+            + "The output still switches, but there are no readings.",
+        ChannelState.On => "Output on, switch reports power good.",
+        _ => "Output off.",
     };
 
     /// <summary>Applies one status report. Called on the UI thread.</summary>
@@ -190,6 +237,7 @@ public sealed class ChannelViewModel : ObservableObject
 
         IsOn = status.IsEnabled(Index);
         IsFaulted = status.IsFaulted(Index);
+        IsPowerGood = status.IsPowerGood(Index);
         IsSensorOnline = status.IsOnline(Index);
 
         Volts = measurement.Volts;

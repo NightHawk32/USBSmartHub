@@ -200,3 +200,15 @@ By default a fault is reported but the channel is left on, because the switch
 already limits the current itself. `SET_AUTO_OFF` changes that to latching the
 channel off instead. Switching a channel back on clears its latched fault,
 since that is an explicit request to retry.
+
+Two separate things are reported, and a host should show both:
+
+* **power good mask** is the FAULT pin as it reads right now. It is only
+  meaningful while the channel is enabled. A channel that is on with this bit
+  clear is in current limit at this instant.
+* **fault mask** is the latched result, set after the pin has been low for
+  20 ms, and stays set until it is cleared.
+
+The desktop application shows the first as a `LIMIT` state and the second as
+`FAULT`; `usbsmarthub status` gives the latched state a column and the raw pin
+its own `PG` column.

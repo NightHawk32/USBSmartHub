@@ -78,6 +78,19 @@ with SmartHub.open() as hub:
 
 `SmartHub.open()` takes the same optional serial suffix as `--serial`.
 
+## Reading the state column
+
+| State | Meaning |
+| --- | --- |
+| `ON` | output on, load switch reports power good |
+| `off` | output off |
+| `LIMIT` | on, and the switch is pulling FAULT low right now: current limit |
+| `FAULT` | the fault has latched; clear it or switch the channel off and on |
+| `NO SENSOR` | the current monitor is not answering, the output still switches |
+
+The separate `PG` column is the raw FAULT pin, shown as `-` when the channel is
+off because the pin means nothing then.
+
 ## Channel count
 
 Do not assume eight. The firmware detects how many channels a board carries by
