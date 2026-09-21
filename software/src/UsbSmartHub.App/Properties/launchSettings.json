@@ -15,6 +15,14 @@
     "Start in tray": {
       "commandName": "Project",
       "commandLineArgs": "--background"
+    },
+    "No servers": {
+      "commandName": "Project",
+      "commandLineArgs": "--simulate --no-web --no-mcp"
+    },
+    "Servers on other ports": {
+      "commandName": "Project",
+      "commandLineArgs": "--simulate --web-port=9100 --mcp-port=9101"
     }
   }
 }

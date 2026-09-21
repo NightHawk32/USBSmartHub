@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Threading;
+using UsbSmartHub.App.Services;
 using UsbSmartHub.Core;
+using UsbSmartHub.Service;
 
 namespace UsbSmartHub.App.ViewModels;
 
@@ -20,7 +23,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private bool _disposed;
 
     public MainViewModel(Dispatcher dispatcher, SettingsStore settings,
-                         int simulatedHubs = 0, int simulatedChannels = Protocol.MaxChannels)
+                         int simulatedHubs = 0, int simulatedChannels = Protocol.MaxChannels,
+                         CommandLineOptions? options = null)
     {
         _dispatcher = dispatcher;
         _settings = settings;
@@ -49,9 +53,32 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             _watcher.AddSimulatedHub(_simulatedChannels);
         }
+
+        // The servers come up last, so the first request they answer already
+        // sees whatever was plugged in at startup.
+        var access = new HubAccessAdapter(this, dispatcher);
+
+        WebApi = new IntegrationViewModel(
+            "Web API", "REST for test scripts", string.Empty,
+            new WebApiServer(access), settings.Settings.WebApi, WebApiServer.DefaultPort,
+            settings, dispatcher, options?.WebApiEnabled, options?.WebApiPort);
+
+        Mcp = new IntegrationViewModel(
+            "MCP server", "Tools for AI clients", "/mcp",
+            new McpServer(access), settings.Settings.Mcp, McpServer.DefaultPort,
+            settings, dispatcher, options?.McpEnabled, options?.McpPort);
     }
 
     public ObservableCollection<HubViewModel> Hubs { get; } = [];
+
+    /// <summary>The JSON API for test automation, and its switch in the rail.</summary>
+    public IntegrationViewModel WebApi { get; }
+
+    /// <summary>The Model Context Protocol endpoint, and its switch in the rail.</summary>
+    public IntegrationViewModel Mcp { get; }
+
+    /// <summary>The same two servers as a list, which is what the rail binds to.</summary>
+    public IReadOnlyList<IntegrationViewModel> Integrations => [WebApi, Mcp];
 
     public RelayCommand AllHubsOffCommand { get; }
 
@@ -180,6 +207,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+
+        // Stop answering requests before the hubs go away, so an in flight call
+        // cannot reach a half disposed view model.
+        WebApi.Dispose();
+        Mcp.Dispose();
 
         _settings.SaveNow();
 

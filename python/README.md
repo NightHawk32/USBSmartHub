@@ -30,6 +30,14 @@ pip install -e .
 Which backend is in use is printed by `python -m usbsmarthub selftest`, and
 shown by `usbsmarthub list` when no hub is found.
 
+## Or use the desktop application's web API
+
+This client talks to the board directly over HID, which is what a test rig with
+nothing else running wants. If the Windows desktop application is already open,
+it serves the same hub over HTTP on `http://127.0.0.1:8765` with no USB library
+involved at all; `docs/integrations.md` has the routes. Only one process can
+hold the HID device, so pick one path or the other on a given machine.
+
 ## Commands
 
 ```sh

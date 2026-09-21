@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace UsbSmartHub.Service;
+
+/// <summary>
+/// The whole of what the network servers may do to the application.
+///
+/// Every member is safe to call from a listener thread: the implementation in
+/// the app marshals onto the UI thread, because the hub and channel view models
+/// and their collections belong to it. Keeping that rule inside one small
+/// interface is the point of this abstraction; the servers never see a view
+/// model, a dispatcher or a HID handle.
+///
+/// Channel arguments are zero based indices, the same as the wire protocol.
+/// The one based port numbers used on the wire formats above are translated at
+/// the edge, in <see cref="HubAccess"/>.
+/// </summary>
+public interface IHubAccess
+{
+    /// <summary>Every connected hub, real and simulated, in the order the UI lists them.</summary>
+    IReadOnlyList<HubSnapshot> GetHubs();
+
+    /// <summary>Switches one channel.</summary>
+    void SetPort(string serial, int index, bool on);
+
+    /// <summary>Switches every channel on this hub.</summary>
+    void SetAllPorts(string serial, bool on);
+
+    /// <summary>Sets or, with a null or blank name, clears a channel's label.</summary>
+    void RenamePort(string serial, int index, string? name);
+
+    /// <summary>Renames the board itself.</summary>
+    void RenameHub(string serial, string? name);
+
+    void ClearFaults(string serial);
+
+    void Identify(string serial, int seconds);
+
+    /// <summary>When enabled, the firmware latches a faulting channel off.</summary>
+    void SetAutoOff(string serial, bool enabled);
+}
+
+/// <summary>
+/// Addressing rules shared by both servers, so a hub or a port is identified
+/// the same way whether the caller is a test script or an AI tool.
+/// </summary>
+public static class HubAccess
+{
+    /// <summary>
+    /// Finds the hub an identifier refers to.
+    ///
+    /// Accepted identifiers, in order: nothing at all or "default", which works
+    /// when exactly one hub is connected; a full serial number; or a unique
+    /// suffix of one, which is what the UI and the Python client print. Case is
+    /// ignored throughout.
+    /// </summary>
+    /// <exception cref="HubRequestException">
+    /// 404 when nothing matches, 409 when the identifier is ambiguous or when
+    /// it was omitted with several hubs connected.
+    /// </exception>
+    public static HubSnapshot ResolveHub(this IHubAccess access, string? identifier)
+    {
+        var hubs = access.GetHubs();
+
+        if (hubs.Count == 0)
+        {
+            throw HubRequestException.NotFound("No hub is connected.");
+        }
+
+        if (string.IsNullOrWhiteSpace(identifier) ||
+            identifier.Equals("default", StringComparison.OrdinalIgnoreCase))
+        {
+            return hubs.Count == 1
+                ? hubs[0]
+                : throw HubRequestException.Ambiguous(
+                    $"{hubs.Count} hubs are connected, so the hub has to be named. "
+                    + $"Serials: {string.Join(", ", hubs.Select(h => h.Serial))}.");
+        }
+
+        var id = identifier.Trim();
+
+        var exact = hubs.Where(h => h.Serial.Equals(id, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (exact.Count == 1)
+        {
+            return exact[0];
+        }
+
+        var suffix = hubs
+            .Where(h => h.Serial.EndsWith(id, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        return suffix.Count switch
+        {
+            1 => suffix[0],
+            0 => throw HubRequestException.NotFound($"No connected hub matches '{id}'."),
+            _ => throw HubRequestException.Ambiguous(
+                $"'{id}' matches {suffix.Count} hubs: {string.Join(", ", suffix.Select(h => h.Serial))}."),
+        };
+    }
+
+    /// <summary>
+    /// Looks up a port by its one based number, which is how both APIs and the
+    /// silkscreen count them.
+    /// </summary>
+    /// <exception cref="HubRequestException">400 when the hub has no such port.</exception>
+    public static PortSnapshot Port(this HubSnapshot hub, int number)
+    {
+        var port = hub.Ports.FirstOrDefault(p => p.Number == number);
+
+        return port ?? throw HubRequestException.BadRequest(
+            $"Hub {hub.Serial} has ports 1..{hub.PortCount}, not {number}.");
+    }
+
+    /// <summary>
+    /// Waits briefly for a hub to reach a state, then returns whatever it last
+    /// reported.
+    ///
+    /// Commands are fire and forget: the firmware acknowledges nothing, and the
+    /// next status report twenty odd milliseconds later is the proof they took
+    /// effect. A test script that switches a port on and immediately reads it
+    /// back would otherwise see the old state, so the mutating routes settle
+    /// here first.
+    ///
+    /// It returns rather than throws on a timeout, because a port that refuses
+    /// to come on, say a latched fault with auto off enabled, is something the
+    /// caller should see in the response body rather than as an error.
+    /// </summary>
+    public static HubSnapshot WaitFor(this IHubAccess access, string serial,
+                                      Func<HubSnapshot, bool> condition,
+                                      int timeoutMs = 400)
+    {
+        var deadline = Environment.TickCount64 + timeoutMs;
+
+        while (true)
+        {
+            var hub = access.ResolveHub(serial);
+
+            if (condition(hub) || Environment.TickCount64 >= deadline)
+            {
+                return hub;
+            }
+
+            System.Threading.Thread.Sleep(10);
+        }
+    }
+}

@@ -38,7 +38,7 @@ firmware/     STM32F405 firmware, GNU make + arm-none-eabi
 software/     Visual Studio solution: WPF app and its transport library
 python/       console client and library for the same HID interface
 hardware/     the netlist this design was derived from
-docs/         hardware reference and wire protocol
+docs/         hardware reference, wire protocol and the local APIs
 scripts/      build helpers
 .vscode/      build tasks and J-Link debug targets
 ```
@@ -102,6 +102,7 @@ so a restore works offline.
 | Project | What it is |
 | --- | --- |
 | `UsbSmartHub.Core` | protocol, HID transport, device discovery, the simulator |
+| `UsbSmartHub.Service` | the local web API and the MCP server |
 | `UsbSmartHub.App` | the WPF user interface |
 
 What it does:
@@ -120,6 +121,8 @@ What it does:
   monitor is not answering.
 - **Names ports.** Every channel and every hub can be given a label, saved per
   serial number so it follows the board to a different USB port.
+- **Serves a web API and an MCP server**, both on by default, so test scripts
+  and AI tools can read the ports and switch them. See below.
 - **Simulates hardware.** See below.
 
 ### Launch options
@@ -130,6 +133,8 @@ What it does:
 | `--simulate=3` | start with three |
 | `--channels=4` | give each simulated hub four channels |
 | `--background` | start hidden in the notification area |
+| `--no-web`, `--no-mcp` | leave that server off for this run |
+| `--web-port=9100`, `--mcp-port=9101` | bind a server elsewhere |
 
 Visual Studio's launch profile dropdown offers all of these.
 
@@ -149,6 +154,51 @@ Simulated hubs go through exactly the same interface as real ones, so nothing
 downstream special cases them, and they are marked with a `SIM` badge so they
 are never mistaken for hardware.
 
+### Web API and MCP server
+
+The application hosts two local servers, **both on by default**, so the hub can
+be driven by something other than the window:
+
+| | For | Default address |
+| --- | --- | --- |
+| Web API | test automation, scripts, CI | `http://127.0.0.1:8765` |
+| MCP server | AI tools and agents | `http://127.0.0.1:8766/mcp` |
+
+The **INTEGRATIONS** block at the bottom of the device rail switches each one on
+or off, shows the port it listens on, which can be edited there, and says where
+it ended up or why it could not bind.
+
+Both listen on loopback only, address a hub by serial number or `default`, and
+number ports from 1 as the board is silkscreened. A route that changes something
+waits for the board to confirm it, so a test can switch a port on and measure it
+in the next line:
+
+```python
+import json, urllib.request
+
+def call(path, data=None, method="GET"):
+    body = json.dumps(data).encode() if data is not None else None
+    request = urllib.request.Request(
+        "http://127.0.0.1:8765/api/hubs/default" + path,
+        data=body, method=method, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=5) as response:
+        return json.load(response)
+
+port = call("/ports/3", {"on": True}, "PUT")["port"]
+print(f"{port['displayName']}: {port['amps'] * 1000:.1f} mA")
+```
+
+The MCP server speaks Streamable HTTP, so a client is pointed straight at it:
+
+```sh
+claude mcp add --transport http usb-smart-hub http://127.0.0.1:8766/mcp
+```
+
+It offers nine tools, covering what the UI can do to a hub: read the ports and
+their names, switch them, rename them, clear faults and identify a board.
+
+`docs/integrations.md` has the routes, the tools and the reasoning.
+
 ### Settings
 
 Written to `%APPDATA%\usbSmartHub\settings.json`:
@@ -158,6 +208,8 @@ Written to `%APPDATA%\usbSmartHub\settings.json`:
   "Version": 1,
   "StartMinimised": false,
   "SimulationEnabled": false,
+  "WebApi": { "Enabled": true, "Port": 8765 },
+  "Mcp": { "Enabled": true, "Port": 8766 },
   "Hubs": {
     "2F0031000E51383438353334": {
       "Name": "Bench hub A",
@@ -195,6 +247,9 @@ S 0x84 0x20 Sr 0x85 <read 48 bytes> P
 ```
 
 R7 and R9 pull that bus up on the board, so a master needs none of its own.
+
+**Over HTTP**, while the desktop application is running, at
+`http://127.0.0.1:8765`. See `docs/integrations.md`.
 
 **From Python**, see below.
 

@@ -192,6 +192,90 @@
                                         Margin="0,10,0,0"
                                         Command="{Binding AddSimulatedHubCommand}"
                                         Visibility="{Binding SimulationEnabled, Converter={StaticResource BoolToVis}}"/>
+
+                                <!-- The two local servers. Each row is a switch,
+                                     the port it listens on, and where it ended
+                                     up, so a failed bind is visible here rather
+                                     than only to whoever tried to connect. -->
+                                <Border Height="1" Background="{StaticResource BorderBrush}"
+                                        Margin="0,16,0,0"/>
+
+                                <TextBlock Text="INTEGRATIONS" Style="{StaticResource LabelText}"
+                                           Margin="0,14,0,0"/>
+
+                                <ItemsControl ItemsSource="{Binding Integrations}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="2,12,2,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Title}"
+                                                                   FontSize="12" FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                        <TextBlock Text="{Binding Subtitle}"
+                                                                   FontSize="10" Margin="0,2,0,0"
+                                                                   Foreground="{StaticResource TextMutedBrush}"/>
+                                                    </StackPanel>
+
+                                                    <ToggleButton Grid.Column="1"
+                                                                  Style="{StaticResource SmallToggle}"
+                                                                  VerticalAlignment="Center"
+                                                                  IsChecked="{Binding Enabled, Mode=OneWay}"
+                                                                  Command="{Binding ToggleCommand}"
+                                                                  ToolTip="Start or stop this server"/>
+                                                </Grid>
+
+                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                    <TextBlock Text="PORT" Style="{StaticResource LabelText}"
+                                                               VerticalAlignment="Center"/>
+
+                                                    <!-- Editable, because the default port is
+                                                         occasionally taken by something else. -->
+                                                    <TextBox Style="{StaticResource InlineEditBox}"
+                                                             FontSize="11" MaxLength="5" MinWidth="46"
+                                                             Margin="7,0,0,0"
+                                                             VerticalAlignment="Center"
+                                                             Text="{Binding PortText}"
+                                                             Tag="port"
+                                                             PreviewKeyDown="OnInlineEditKeyDown"
+                                                             ToolTip="Click to change the port. Enter applies it."/>
+
+                                                    <Button Style="{StaticResource GhostButton}"
+                                                            Content="Copy URL" FontSize="10"
+                                                            Padding="8,3" Margin="6,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            Command="{Binding CopyUrlCommand}"
+                                                            Visibility="{Binding IsListening, Converter={StaticResource BoolToVis}}"
+                                                            ToolTip="{Binding Url}"/>
+                                                </StackPanel>
+
+                                                <TextBlock Text="{Binding StatusText}"
+                                                           FontSize="10" Margin="0,5,0,0"
+                                                           TextWrapping="Wrap"
+                                                           ToolTip="{Binding StatusText}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsListening}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{StaticResource LiveBrush}"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{StaticResource FaultBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                         </Border>
                     </Grid>

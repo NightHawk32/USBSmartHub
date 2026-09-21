@@ -14,5 +14,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\UsbSmartHub.Core\UsbSmartHub.Core.csproj" />
+    <ProjectReference Include="..\UsbSmartHub.Service\UsbSmartHub.Service.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>UsbSmartHub.Service</RootNamespace>
+    <AssemblyName>UsbSmartHub.Service</AssemblyName>
+    <Description>Local HTTP API and MCP server that expose a hub to test automation and AI tools.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UsbSmartHub.Core\UsbSmartHub.Core.csproj" />
+  </ItemGroup>
+</Project>

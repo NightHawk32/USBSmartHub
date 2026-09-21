@@ -24,6 +24,27 @@ public sealed class HubSettings
 }
 
 /// <summary>
+/// One of the local servers the application hosts, and whether it should run.
+///
+/// Both default to enabled: the app is already a background service, and a
+/// test rig or an AI client that cannot reach it because a switch was left off
+/// is a worse failure than a listener nobody uses. The switches in the UI are
+/// there for the times that is not wanted.
+/// </summary>
+public sealed class ServerSettings
+{
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// TCP port on the loopback interface. Zero or missing means the built in
+    /// default for that server, which is where the defaults actually live;
+    /// keeping them out of this class means a settings file written by an older
+    /// version does not pin a port number.
+    /// </summary>
+    public int Port { get; set; }
+}
+
+/// <summary>
 /// Everything the application persists between runs.
 ///
 /// Written to %APPDATA%\usbSmartHub\settings.json. Hubs are keyed by serial
@@ -40,6 +61,12 @@ public sealed class AppSettings
 
     /// <summary>Re-create a simulated hub at the next start.</summary>
     public bool SimulationEnabled { get; set; }
+
+    /// <summary>The JSON API that test automation drives the hub through.</summary>
+    public ServerSettings WebApi { get; set; } = new();
+
+    /// <summary>The Model Context Protocol endpoint that AI clients connect to.</summary>
+    public ServerSettings Mcp { get; set; } = new();
 
     public Dictionary<string, HubSettings> Hubs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

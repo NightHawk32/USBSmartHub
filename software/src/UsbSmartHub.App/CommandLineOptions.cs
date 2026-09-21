@@ -10,6 +10,14 @@ namespace UsbSmartHub.App;
 ///     --simulate              start with one simulated hub
 ///     --simulate=3            start with three simulated hubs
 ///     --channels=4            give each simulated hub four channels
+///     --no-web                leave the JSON API off this run
+///     --no-mcp                leave the MCP endpoint off this run
+///     --web-port=9100         bind the JSON API to another port
+///     --mcp-port=9101         bind the MCP endpoint to another port
+///
+/// The server switches override the saved preference for one run only, which is
+/// what a test rig launching its own instance wants; a port given here is
+/// remembered, because it has to survive the restart that applying it causes.
 /// </summary>
 public sealed class CommandLineOptions
 {
@@ -24,6 +32,16 @@ public sealed class CommandLineOptions
     /// count and ignore this.
     /// </summary>
     public int SimulatedChannels { get; private set; } = Core.Protocol.MaxChannels;
+
+    /// <summary>Null when the command line said nothing about the JSON API.</summary>
+    public bool? WebApiEnabled { get; private set; }
+
+    /// <summary>Null when the command line said nothing about the MCP endpoint.</summary>
+    public bool? McpEnabled { get; private set; }
+
+    public int? WebApiPort { get; private set; }
+
+    public int? McpPort { get; private set; }
 
     public static CommandLineOptions Parse(string[] args)
     {
@@ -55,11 +73,51 @@ public sealed class CommandLineOptions
                 case "channels":
                     options.SimulatedChannels = ParseChannels(value);
                     break;
+
+                case "no-web":
+                case "nowebapi":
+                case "no-webapi":
+                    options.WebApiEnabled = false;
+                    break;
+
+                case "web":
+                case "webapi":
+                    options.WebApiEnabled = true;
+                    break;
+
+                case "no-mcp":
+                case "nomcp":
+                    options.McpEnabled = false;
+                    break;
+
+                case "mcp":
+                    options.McpEnabled = true;
+                    break;
+
+                case "web-port":
+                case "webport":
+                    options.WebApiPort = ParsePort(value);
+                    break;
+
+                case "mcp-port":
+                case "mcpport":
+                    options.McpPort = ParsePort(value);
+                    break;
             }
         }
 
         return options;
     }
+
+    /// <summary>
+    /// A port number, or null when it is unusable, in which case the saved or
+    /// default port is kept rather than failing to start.
+    /// </summary>
+    private static int? ParsePort(string? value) =>
+        int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var port)
+        && port is >= 1 and <= 65535
+            ? port
+            : null;
 
     private static int ParseChannels(string? value)
     {

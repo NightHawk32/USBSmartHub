@@ -37,10 +37,10 @@ public sealed class HubViewModel : ObservableObject, IDisposable
         Channels = [];
         RebuildChannels(hub.Info?.ChannelCount ?? Protocol.MaxChannels);
 
-        AllOnCommand = new RelayCommand(() => _hub.SetChannelMask(0xFF));
-        AllOffCommand = new RelayCommand(() => _hub.SetChannelMask(0x00));
-        IdentifyCommand = new RelayCommand(() => _hub.Identify(3));
-        ClearFaultsCommand = new RelayCommand(() => _hub.ClearFaults());
+        AllOnCommand = new RelayCommand(() => SetAllChannels(true));
+        AllOffCommand = new RelayCommand(() => SetAllChannels(false));
+        IdentifyCommand = new RelayCommand(() => Identify(3));
+        ClearFaultsCommand = new RelayCommand(ClearFaults);
 
         _hub.StatusChanged += OnStatusChanged;
 
@@ -206,6 +206,18 @@ public sealed class HubViewModel : ObservableObject, IDisposable
     }
 
     internal void SetChannel(int index, bool on) => _hub.SetChannel(index, on);
+
+    /// <summary>
+    /// Switches every channel at once. The mask covers all eight bits whatever
+    /// this board populates, which the firmware is happy with.
+    /// </summary>
+    internal void SetAllChannels(bool on) => _hub.SetChannelMask(on ? (byte)0xFF : (byte)0x00);
+
+    internal void ClearFaults() => _hub.ClearFaults();
+
+    /// <summary>Blinks the board LEDs. Seconds are clamped to what the wire format carries.</summary>
+    internal void Identify(int seconds) =>
+        _hub.Identify((byte)System.Math.Clamp(seconds, 1, 60));
 
     /// <summary>Persists a channel label. Called by the channel view model.</summary>
     internal void OnChannelNameChanged(int index, string name)
