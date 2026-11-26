@@ -78,10 +78,17 @@ typedef enum {
     /** arg0 must equal HUB_CMD_RESET_MAGIC, performs a system reset. */
     HUB_CMD_RESET         = 0x05u,
     /** arg0 = 0 report faults only, non-zero also latches the channel off. */
-    HUB_CMD_SET_AUTO_OFF  = 0x06u
+    HUB_CMD_SET_AUTO_OFF  = 0x06u,
+    /**
+     * arg0 must equal HUB_CMD_BOOTLOADER_MAGIC. Switches every output off and
+     * restarts into the bootloader for a firmware update. USB only: the I2C
+     * port rejects it, since an update cannot be completed from there.
+     */
+    HUB_CMD_ENTER_BOOTLOADER = 0x07u
 } hub_cmd_t;
 
 #define HUB_CMD_RESET_MAGIC     0xA5u
+#define HUB_CMD_BOOTLOADER_MAGIC 0xB7u
 
 /* ------------------------------------------------------------------------ */
 /* Status report (HID report 0x01), 63 bytes                                 */
@@ -147,7 +154,14 @@ typedef struct __attribute__((packed)) {
     uint32_t current_lsb_na;     /**< INA230 current LSB in nA, here 100000  */
     uint8_t  uid[12];            /**< STM32 96-bit unique device ID.         */
     uint8_t  max_channels;       /**< Channels this firmware was built for.  */
-    uint8_t  reserved1[HUB_REPORT_PAYLOAD_SIZE - 25u];
+    /**
+     * Version of the bootloader on this board, all zero when there is none,
+     * in which case the firmware cannot be updated over USB.
+     */
+    uint8_t  bl_major;
+    uint8_t  bl_minor;
+    uint8_t  bl_patch;
+    uint8_t  reserved1[HUB_REPORT_PAYLOAD_SIZE - 28u];
 } hub_info_report_t;
 
 /* ------------------------------------------------------------------------ */

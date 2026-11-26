@@ -14,6 +14,12 @@ extern "C" {
 
 extern USBD_CUSTOM_HID_ItfTypeDef HUB_HID_fops;
 
+/**
+ * Tells the interface which device instance it serves, so it can re-arm the
+ * OUT endpoint after each report. Call once, after registering the interface.
+ */
+void hub_hid_attach(USBD_HandleTypeDef *pdev);
+
 #ifdef __cplusplus
 }
 #endif

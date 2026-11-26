@@ -1,10 +1,16 @@
 /*
- * Linker script for the STM32F405RGT6 on the USB Smart Hub.
+ * Linker script for the USB Smart Hub application on the STM32F405RGT6.
  *
  * 1 MB flash, 128 KB main SRAM (SRAM1 112 KB + SRAM2 16 KB, contiguous) and a
  * separate 64 KB core coupled block. CCM is not used here: it is unreachable
  * from the DMA controllers, and nothing in this firmware is hot enough to
  * warrant the extra section.
+ *
+ * The first 32 KB of flash belong to the bootloader (bootloader/ld), so the
+ * application starts at 0x08008000. The top 16 bytes of SRAM are the reboot
+ * mailbox shared with the bootloader and are left out of RAM here so that
+ * nothing, the stack included, is ever placed there. Both figures are
+ * defined in include/boot_protocol.h and must agree with it.
  */
 
 ENTRY(Reset_Handler)
@@ -16,8 +22,8 @@ _Min_Stack_Size = 0x800;
 
 MEMORY
 {
-  FLASH (rx)     : ORIGIN = 0x08000000, LENGTH = 1024K
-  RAM   (xrw)    : ORIGIN = 0x20000000, LENGTH = 128K
+  FLASH (rx)     : ORIGIN = 0x08008000, LENGTH = 1024K - 32K
+  RAM   (xrw)    : ORIGIN = 0x20000000, LENGTH = 128K - 16
   CCMRAM (rw)    : ORIGIN = 0x10000000, LENGTH = 64K
 }
 
@@ -29,6 +35,19 @@ SECTIONS
     KEEP(*(.isr_vector))
     . = ALIGN(4);
   } >FLASH
+
+  /* The image header lives at a fixed offset so the bootloader and the host
+     tools can find it without parsing anything. It has its own section so
+     scripts/fw_seal.py can replace it in the ELF after linking. */
+  ASSERT(ADDR(.isr_vector) + SIZEOF(.isr_vector) <= ORIGIN(FLASH) + 0x200,
+         "vector table overlaps the image header")
+
+  .app_header ORIGIN(FLASH) + 0x200 :
+  {
+    KEEP(*(.app_header))
+  } >FLASH
+
+  ASSERT(SIZEOF(.app_header) == 32, "image header must be 32 bytes")
 
   .text :
   {

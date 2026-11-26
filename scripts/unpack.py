@@ -10,6 +10,10 @@ Windows, Linux and macOS.
     unpack.py <archive> <destdir> [--strip N]
 
 The destination is removed first, so the operation is idempotent.
+
+--strip only removes components that every entry shares. The Arm toolchain's
+Linux tarballs wrap everything in one versioned folder but its Windows zip does
+not, and stripping that zip blindly would flatten bin/ into the destination.
 """
 
 import argparse
@@ -33,8 +37,33 @@ def _strip(name, count):
     return posixpath.join(*rest)
 
 
+def _common_depth(names, limit):
+    """How many leading directory components all entries share, up to limit."""
+    split = [[p for p in n.replace(os.sep, "/").split("/") if p not in ("", ".")]
+             for n in names]
+    split = [p for p in split if p]
+    depth = 0
+    while depth < limit:
+        heads = {tuple(p[:depth + 1]) for p in split if len(p) > depth + 1}
+        # Every entry must sit below the same directory, and none may be a
+        # file at this level.
+        if len(heads) != 1 or any(len(p) == depth + 1 and not names_is_dir(p, names)
+                                  for p in split):
+            break
+        depth += 1
+    return depth
+
+
+def names_is_dir(parts, names):
+    """True when the entry with these components is a directory entry."""
+    joined = "/".join(parts)
+    return any(n.rstrip("/").replace(os.sep, "/").lstrip("./") == joined and
+               n.endswith("/") for n in names)
+
+
 def _extract_zip(archive, dest, strip):
     with zipfile.ZipFile(archive) as zf:
+        strip = _common_depth(zf.namelist(), strip)
         for info in zf.infolist():
             rel = _strip(info.filename, strip)
             if rel is None:
@@ -54,7 +83,10 @@ def _extract_zip(archive, dest, strip):
 
 def _extract_tar(archive, dest, strip):
     with tarfile.open(archive) as tf:
-        for member in tf.getmembers():
+        members = tf.getmembers()
+        strip = _common_depth([m.name + ("/" if m.isdir() else "") for m in members],
+                              strip)
+        for member in members:
             rel = _strip(member.name, strip)
             if rel is None:
                 continue

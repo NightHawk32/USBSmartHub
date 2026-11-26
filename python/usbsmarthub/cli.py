@@ -9,6 +9,7 @@
     python -m usbsmarthub mask 0x0F
     python -m usbsmarthub identify --seconds 5
     python -m usbsmarthub clear-faults
+    python -m usbsmarthub update firmware/build/usbSmartHub.bin
     python -m usbsmarthub selftest
 
 Every command takes ``--serial`` to pick one board when several are attached;
@@ -22,6 +23,7 @@ import sys
 import time
 from typing import Optional
 
+from . import bootloader as boot
 from . import protocol as proto
 from .hid_transport import HidError, backend_name
 from .hub import SmartHub, find_hubs
@@ -142,9 +144,12 @@ def _warn_about_flags(status: proto.StatusReport) -> None:
 
 def cmd_list(args: argparse.Namespace) -> int:
     hubs = find_hubs()
-    if not hubs:
+    loaders = [t for t in boot.find_targets() if t.in_bootloader]
+    if not hubs and not loaders:
         print("No USB Smart Hub found.")
         print(_dim(f"(HID backend: {backend_name()})"))
+        if sys.platform.startswith("linux"):
+            print(_dim("If one is plugged in, check that linux/99-usbsmarthub.rules is installed."))
         return 1
 
     print(f"{'SERIAL':<26} {'PRODUCT':<28} {'VID:PID'}")
@@ -152,6 +157,11 @@ def cmd_list(args: argparse.Namespace) -> int:
         serial = hub.serial_number or "unknown"
         print(f"{serial:<26} {hub.product or '':<28} "
               f"{hub.vendor_id:04X}:{hub.product_id:04X}")
+    for target in loaders:
+        label = "USB Smart Hub Bootloader"
+        print(f"{target.serial:<26} {label:<28} "
+              f"{target.info.vendor_id:04X}:{target.info.product_id:04X}  "
+              + _yellow("waiting for 'update'"))
     return 0
 
 
@@ -169,6 +179,63 @@ def cmd_info(args: argparse.Namespace) -> int:
         print(f"{_bold('Shunt')}            {info.shunt_milliohms:.0f} mOhm")
         print(f"{_bold('Current LSB')}      {info.current_lsb_na / 1000.0:.0f} uA")
         print(f"{_bold('Unique ID')}        {info.uid_hex}")
+        note = "" if info.bootloader else _dim(
+            "  (cannot be updated over USB; see docs/firmware-update.md)")
+        print(f"{_bold('Bootloader')}       {info.bootloader_version}{note}")
+    return 0
+
+
+def cmd_update(args: argparse.Namespace) -> int:
+    try:
+        image = boot.FirmwareImage.load(args.file)
+        target = boot.resolve_target(args.serial)
+    except (boot.UpdateError, HidError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    mode = "in the bootloader" if target.in_bootloader else "running firmware"
+    print(f"Image:  {image}")
+    print(f"Board:  {target.serial} ({mode})")
+
+    if not target.in_bootloader and not args.yes:
+        if not sys.stdin.isatty():
+            print("Not confirmed; pass --yes when running unattended.", file=sys.stderr)
+            return 1
+        try:
+            answer = input("Every output on this board switches off during the update. Continue? [y/N] ")
+        except EOFError:
+            answer = ""   # stdin closed: no answer is not a yes
+            print()
+        if not answer.strip().lower().startswith("y"):
+            print("Cancelled.")
+            return 1
+
+    state = {"stage": None, "percent": -1}
+    stage_text = {"erase": "  erasing", "verify": "  verifying",
+                  "boot": "  starting the new firmware"}
+
+    def progress(stage: str, done: int, total: int) -> None:
+        if stage == "write":
+            percent = done * 100 // max(total, 1)
+            if percent != state["percent"]:
+                state["percent"] = percent
+                if _COLOUR:
+                    end = "\n" if percent == 100 else ""
+                    print(f"\r  writing {percent:3d}%  {done:7d} / {total} bytes", end=end, flush=True)
+                elif percent % 10 == 0:
+                    print(f"  writing {percent}%")
+        elif stage != state["stage"]:
+            print(stage_text.get(stage, "  " + stage))
+        state["stage"] = stage
+
+    try:
+        version = boot.update(image, target.serial, progress, message=lambda m: print("  " + m))
+    except (boot.UpdateError, HidError) as exc:
+        print()
+        print(_red(f"Update failed: {exc}"), file=sys.stderr)
+        return 1
+
+    print(_green(f"Done: board {target.serial} runs firmware {version}."))
     return 0
 
 
@@ -342,6 +409,17 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     check("command bytes", tuple(cmd[:4]),
           (proto.REPORT_ID_COMMAND, int(proto.Command.SET_CHANNEL), 2, 1))
 
+    # The bootloader version in the info report, and its absence.
+    info_payload[25:28] = bytes((1, 0, 2))
+    check("bootloader version",
+          proto.InfoReport.parse(bytes(info_payload)).bootloader_version, "1.0.2")
+    info_payload[25:28] = bytes(3)
+    check("no bootloader", proto.InfoReport.parse(bytes(info_payload)).bootloader, None)
+    enter = proto.build_command(proto.Command.ENTER_BOOTLOADER, proto.BOOTLOADER_MAGIC)
+    check("enter bootloader bytes", tuple(enter[:3]), (proto.REPORT_ID_COMMAND, 0x07, 0xB7))
+
+    failures.extend(_selftest_bootloader(getattr(args, "image", None)))
+
     print(_bold("Rendered from a synthetic report:"))
     print()
     _print_status_table(status)
@@ -356,6 +434,68 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     print(_green("all protocol checks passed"))
     print(_dim(f"HID backend available: {backend_name()}"))
     return 0
+
+
+def _selftest_bootloader(image_path: Optional[str]) -> list:
+    """Image checks and complete updates against the simulated bootloader."""
+    import zlib
+    failures = []
+
+    def check(name, ok):
+        if not ok:
+            failures.append(name)
+
+    data = boot.make_test_image(40_001)
+    image = boot.FirmwareImage.parse(data)
+    check("test image parses", image.version == (2, 3, 4) and image.size == 40_001)
+
+    flipped = data[:9000] + bytes([data[9000] ^ 1]) + data[9001:]
+    for name, bad, needle in (("flipped bit", flipped, "damaged"),
+                              ("truncated", data[:39_000], "file has"),
+                              ("not an image", bytes(4096), "not a USB Smart Hub")):
+        try:
+            boot.FirmwareImage.parse(bad)
+            check(f"{name} image accepted", False)
+        except boot.UpdateError as exc:
+            check(f"{name} image refused for the wrong reason ({exc})", needle in str(exc))
+
+    link = boot.SimulatedLink()
+    boot.BootloaderClient(link).flash(image)
+    check("simulated update writes the image",
+          link.booted and bytes(link.flash[:image.size]) == data)
+
+    lossy = boot.SimulatedLink(drop_every=7)
+    boot.BootloaderClient(lossy).flash(image)
+    check("lossy link recovers by resending", lossy.booted and lossy.dropped > 0)
+
+    half = boot.SimulatedLink()
+    client = boot.BootloaderClient(half)
+    client.erase(image.size)
+    for offset in range(1024, image.size - 48, 48):
+        client.write(offset, data[offset:offset + 48])
+    check("interrupted update is not bootable", client.verify()[0] != 0)
+
+    other = boot.SimulatedLink(hw_rev=2)
+    try:
+        boot.BootloaderClient(other).flash(image)
+        check("image for another board revision accepted", False)
+    except boot.UpdateError:
+        check("other revision refused before erasing", other.erased == 0)
+
+    check("image CRC is zlib's CRC-32", boot.image_crc(data, len(data)) ==
+          zlib.crc32(data[:0x20C] + bytes(4) + data[0x210:]) & 0xFFFFFFFF)
+
+    if image_path:
+        try:
+            built = boot.FirmwareImage.load(image_path)
+            sim = boot.SimulatedLink(hw_rev=built.hw_rev)
+            boot.BootloaderClient(sim).flash(built)
+            check("the firmware build flashes into the simulator", sim.booted)
+            print(_dim(f"firmware build: {built}"))
+        except boot.UpdateError as exc:
+            check(f"the firmware build is valid ({exc})", False)
+
+    return failures
 
 
 def cmd_reset(args: argparse.Namespace) -> int:
@@ -421,10 +561,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("reset", help="reset the board").set_defaults(func=cmd_reset)
 
-    sub.add_parser(
+    p_update = sub.add_parser(
+        "update", help="write new firmware to a board over USB")
+    p_update.add_argument("file", help="sealed firmware image, firmware/build/usbSmartHub.bin")
+    p_update.add_argument("-y", "--yes", action="store_true",
+                          help="do not ask before switching the outputs off")
+    p_update.set_defaults(func=cmd_update)
+
+    p_self = sub.add_parser(
         "selftest",
-        help="check the protocol parsers against a synthetic report, no hardware needed"
-    ).set_defaults(func=cmd_selftest)
+        help="check the protocol parsers and the update logic, no hardware needed")
+    p_self.add_argument("--image", help="also validate and simulate flashing this firmware build")
+    p_self.set_defaults(func=cmd_selftest)
 
     return parser
 

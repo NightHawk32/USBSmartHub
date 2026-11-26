@@ -18,6 +18,12 @@ They drive the same view models as the window does. A port switched over HTTP
 lights up in the UI immediately, and a port renamed in the UI is the name the
 API reports.
 
+**Without a window**, `usbsmarthubd` serves the same two servers from the same
+code, on Linux or Windows, for a test bench, a Raspberry Pi or a CI runner.
+The routes, tools and responses are identical; only the switches move from
+the rail to the command line (`--no-web`, `--mcp-port=9101` and so on) and the
+settings file. See *Linux and headless* in the README.
+
 ## Shared rules
 
 **Ports count from 1**, as they are silkscreened, the same as the Python client

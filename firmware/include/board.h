@@ -41,7 +41,7 @@ extern "C" {
 
 /** Firmware version reported over HID and I2C. */
 #define BOARD_FW_MAJOR          1u
-#define BOARD_FW_MINOR          0u
+#define BOARD_FW_MINOR          1u
 #define BOARD_FW_PATCH          0u
 
 /* ------------------------------------------------------------------------ */
@@ -103,6 +103,18 @@ extern const board_channel_t g_board_channels[BOARD_MAX_CHANNELS];
 
 /** Sense resistor per channel (U1, U8, U13, U16, U17, U20, U25, U26). */
 #define BOARD_SHUNT_MILLIOHM        33u
+
+/**
+ * Sense resistor actually fitted on each channel, in milliohms, 0 when none
+ * is. Defaults to the design value everywhere; a board fitted differently for
+ * testing overrides it at build time, e.g.
+ * `make firmware SHUNTS=500,500,500,500,0,0`. Missing trailing entries are 0.
+ */
+#ifndef BOARD_SHUNT_MOHM_LIST
+#define BOARD_SHUNT_MOHM_LIST       33u, 33u, 33u, 33u, 33u, 33u, 33u, 33u
+#endif
+
+extern const uint16_t g_board_shunt_mohm[HUB_MAX_CHANNELS];
 #define BOARD_SHUNT_UOHM_X10        3300u   /**< 33 mOhm in units of 10 uOhm */
 
 /**

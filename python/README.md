@@ -21,6 +21,10 @@ present on any platform:
 pip install hidapi
 ```
 
+On Linux the hub's `/dev/hidrawN` belongs to root until the udev rule in
+`linux/99-usbsmarthub.rules` is installed; that file says how, and
+`linux/install.sh` does it for you.
+
 To put `usbsmarthub` on your PATH:
 
 ```sh
@@ -57,8 +61,17 @@ usbsmarthub clear-faults
 usbsmarthub auto-off on           # latch a channel off when it faults
 usbsmarthub reset
 
-usbsmarthub selftest              # check the protocol parsers, no hardware needed
+usbsmarthub update usbSmartHub.bin   # new firmware over USB; outputs go off meanwhile
+usbsmarthub update usbSmartHub.bin --yes   # no question asked, for scripts
+
+usbsmarthub selftest              # check the protocol parsers and the update logic
+usbsmarthub selftest --image ../firmware/build/usbSmartHub.bin
 ```
+
+`update` follows the board by serial number into its bootloader and back, and
+also finishes an update that was interrupted earlier. `list` shows boards
+waiting in the bootloader. `docs/firmware-update.md` in the repository root
+describes the whole process.
 
 With several hubs attached, pick one with `--serial`. A unique suffix is
 enough, which is what `list` prints:

@@ -1,6 +1,8 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- Core, Service and the daemon are cross-platform; only the WPF
+         application overrides this with net8.0-windows. -->
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -11,6 +13,7 @@
     <Company>usbSmartHub</Company>
     <Product>USB Smart Hub</Product>
     <!-- This solution deliberately carries no NuGet dependencies: the HID
-         transport is hand written against Win32 so restore works offline. -->
+         transport is hand written against Win32 and Linux hidraw, so restore
+         works offline. -->
   </PropertyGroup>
 </Project>

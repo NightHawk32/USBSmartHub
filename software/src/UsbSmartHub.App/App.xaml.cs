@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Forms;
 using UsbSmartHub.App.ViewModels;
 using Application = System.Windows.Application;
+using UsbSmartHub.Service;
 
 namespace UsbSmartHub.App;
 

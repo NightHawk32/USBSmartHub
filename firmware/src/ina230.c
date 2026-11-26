@@ -38,14 +38,16 @@ static HAL_StatusTypeDef ina230_write_reg(ina230_t *dev, uint8_t reg, uint16_t v
 }
 
 HAL_StatusTypeDef ina230_init(ina230_t *dev, I2C_HandleTypeDef *i2c,
-                              uint8_t addr, uint16_t calibration)
+                              uint8_t addr, uint16_t calibration,
+                              uint16_t shunt_mohm)
 {
     uint16_t mfg = 0u;
     HAL_StatusTypeDef st;
 
-    dev->i2c    = i2c;
-    dev->addr   = addr;
-    dev->online = 0u;
+    dev->i2c        = i2c;
+    dev->addr       = addr;
+    dev->online     = 0u;
+    dev->shunt_mohm = shunt_mohm;
 
     st = ina230_read_reg(dev, INA230_REG_MFG_ID, &mfg);
     if (st != HAL_OK) {
@@ -86,32 +88,32 @@ HAL_StatusTypeDef ina230_read_bus_mv(ina230_t *dev, uint16_t *bus_mv)
 HAL_StatusTypeDef ina230_read_current_100ua(ina230_t *dev, int16_t *current)
 {
     uint16_t raw = 0u;
-    HAL_StatusTypeDef st = ina230_read_reg(dev, INA230_REG_CURRENT, &raw);
+    int32_t  scaled;
+    int32_t  r = (int32_t)dev->shunt_mohm;
+    HAL_StatusTypeDef st = ina230_read_reg(dev, INA230_REG_SHUNT_V, &raw);
 
     if (st != HAL_OK) {
         return st;
+    }
+
+    if (r == 0) {
+        /* No sense resistor: IN- floats and the register means nothing. */
+        *current = 0;
+        return HAL_OK;
     }
 
     /*
-     * The calibration is chosen so one count is exactly the 100 uA current
-     * LSB, so the signed register value needs no scaling at all.
+     * 2.5 uV per count: I = raw * 2.5 uV / (r mOhm), in 100 uA units that is
+     * raw * 25 / r. Rounded to nearest, clamped to what an int16 can carry.
      */
-    *current = (int16_t)raw;
-    return HAL_OK;
-}
-
-HAL_StatusTypeDef ina230_read_power_mw(ina230_t *dev, uint16_t *power_mw)
-{
-    uint16_t raw = 0u;
-    uint32_t mw;
-    HAL_StatusTypeDef st = ina230_read_reg(dev, INA230_REG_POWER, &raw);
-
-    if (st != HAL_OK) {
-        return st;
+    scaled = (int32_t)(int16_t)raw * 25;
+    scaled = (scaled >= 0) ? (scaled + r / 2) / r : (scaled - r / 2) / r;
+    if (scaled > INT16_MAX) {
+        scaled = INT16_MAX;
+    } else if (scaled < INT16_MIN) {
+        scaled = INT16_MIN;
     }
 
-    /* Power LSB is 25 current LSBs, so 2.5 mW per count. */
-    mw = ((uint32_t)raw * 5u) / 2u;
-    *power_mw = (mw > 0xFFFFu) ? 0xFFFFu : (uint16_t)mw;
+    *current = (int16_t)scaled;
     return HAL_OK;
 }

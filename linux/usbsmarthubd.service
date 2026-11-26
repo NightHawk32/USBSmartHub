@@ -1,0 +1,48 @@
+# USB Smart Hub service: the Web API and the MCP server with no window.
+#
+# Installed by linux/install.sh. It runs as the "usbsmarthub" system account,
+# keeps its settings (hub and port names, server ports) in
+# /var/lib/usbsmarthub/settings.json, and logs to the journal:
+#
+#   journalctl -u usbsmarthubd -f
+#
+# Both servers bind 127.0.0.1 only. To reach them from another machine use an
+# SSH tunnel rather than exposing them:
+#
+#   ssh -L 8765:127.0.0.1:8765 -L 8766:127.0.0.1:8766 user@this-host
+#
+# Ports and switches can be overridden on the command line here, for example
+#   ExecStart=/opt/usbsmarthub/usbsmarthubd serve --web-port=9100 --no-mcp
+# via "systemctl edit usbsmarthubd".
+
+[Unit]
+Description=USB Smart Hub service (Web API and MCP server)
+Documentation=file:///opt/usbsmarthub/README.md
+After=network.target
+
+[Service]
+Type=simple
+User=usbsmarthub
+Group=usbsmarthub
+ExecStart=/opt/usbsmarthub/usbsmarthubd serve
+StateDirectory=usbsmarthub
+Restart=on-failure
+RestartSec=2
+
+# Only the hub's hidraw nodes, the loopback servers and its own state are
+# needed, so everything else is closed off.
+DevicePolicy=closed
+DeviceAllow=char-hidraw rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

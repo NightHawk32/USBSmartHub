@@ -10,8 +10,9 @@
  * Channel table. Pin numbers in the trailing comments are LQFP-64 pins so the
  * entries can be checked against the netlist without a pinout to hand.
  *
- * The INA230 addresses come from the A0 (pin 1) and A1 (pin 2) strapping of
- * each part; docs/hardware.md carries the full derivation.
+ * The INA230 addresses come from the A1 (pin 1) and A0 (pin 2) strapping of
+ * each part, which puts channel n at 0x40 + (n - 1); docs/hardware.md carries
+ * the full derivation. Rev 1 bring-up confirmed it with a bus scan.
  *
  * EN_CH8 is PC12, not PB3. The board was revised to free PB3 for TRACESWO,
  * which is what makes SWO usable on the TC2030 header, so do not "tidy" this
@@ -20,14 +21,16 @@
 const board_channel_t g_board_channels[BOARD_MAX_CHANNELS] = {
     /* ch  EN pin              PG / FAULT pin      INA230  switch    EN / PG pin */
     /* 1 */ { GPIOC, GPIO_PIN_0,  GPIOC, GPIO_PIN_1,  0x40u, "U2"  }, /*  8 /  9 */
-    /* 2 */ { GPIOC, GPIO_PIN_2,  GPIOC, GPIO_PIN_3,  0x44u, "U10" }, /* 10 / 11 */
-    /* 3 */ { GPIOA, GPIO_PIN_4,  GPIOA, GPIO_PIN_5,  0x48u, "U11" }, /* 20 / 21 */
-    /* 4 */ { GPIOA, GPIO_PIN_6,  GPIOA, GPIO_PIN_7,  0x4Cu, "U14" }, /* 22 / 23 */
-    /* 5 */ { GPIOC, GPIO_PIN_4,  GPIOC, GPIO_PIN_5,  0x41u, "U28" }, /* 24 / 25 */
+    /* 2 */ { GPIOC, GPIO_PIN_2,  GPIOC, GPIO_PIN_3,  0x41u, "U10" }, /* 10 / 11 */
+    /* 3 */ { GPIOA, GPIO_PIN_4,  GPIOA, GPIO_PIN_5,  0x42u, "U11" }, /* 20 / 21 */
+    /* 4 */ { GPIOA, GPIO_PIN_6,  GPIOA, GPIO_PIN_7,  0x43u, "U14" }, /* 22 / 23 */
+    /* 5 */ { GPIOC, GPIO_PIN_4,  GPIOC, GPIO_PIN_5,  0x44u, "U28" }, /* 24 / 25 */
     /* 6 */ { GPIOB, GPIO_PIN_0,  GPIOB, GPIO_PIN_1,  0x45u, "U23" }, /* 26 / 27 */
-    /* 7 */ { GPIOB, GPIO_PIN_5,  GPIOB, GPIO_PIN_4,  0x49u, "U22" }, /* 57 / 56 */
-    /* 8 */ { GPIOC, GPIO_PIN_12, GPIOD, GPIO_PIN_2,  0x4Du, "U19" }, /* 53 / 54 */
+    /* 7 */ { GPIOB, GPIO_PIN_5,  GPIOB, GPIO_PIN_4,  0x46u, "U22" }, /* 57 / 56 */
+    /* 8 */ { GPIOC, GPIO_PIN_12, GPIOD, GPIO_PIN_2,  0x47u, "U19" }, /* 53 / 54 */
 };
+
+const uint16_t g_board_shunt_mohm[HUB_MAX_CHANNELS] = { BOARD_SHUNT_MOHM_LIST };
 
 void board_clock_init(void)
 {

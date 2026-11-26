@@ -87,6 +87,7 @@ Flags:
 | `IDENTIFY` | 0x04 | arg0 = seconds, 0 means 3 |
 | `RESET` | 0x05 | arg0 must be 0xA5 |
 | `SET_AUTO_OFF` | 0x06 | arg0 = 0 report only, non-zero latch off |
+| `ENTER_BOOTLOADER` | 0x07 | arg0 must be 0xB7; USB only, see below |
 
 Commands are not acknowledged. The next status report is the confirmation.
 
@@ -108,7 +109,18 @@ Read with `HidD_GetFeature`.
 | 8 | 4 | INA230 current LSB in nanoamps, 100000 |
 | 12 | 12 | STM32 unique device ID |
 | 24 | 1 | channels this firmware was built for |
-| 25 | 38 | reserved |
+| 25 | 3 | bootloader major, minor, patch; all zero when there is none |
+| 28 | 35 | reserved |
+
+### Entering the bootloader
+
+`ENTER_BOOTLOADER` switches every output off and restarts the board into its
+bootloader, which then takes a new firmware image over USB. It is refused over
+I2C, where an update could not be completed, and on a board with no
+bootloader. Both additions are backwards compatible, so the protocol version
+stays 1: firmware before 1.1 ignores the command and reports zero in bytes 25
+to 27. The update itself, and the bootloader's own protocol, are described in
+`docs/firmware-update.md`.
 
 ## I2C slave
 

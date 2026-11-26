@@ -36,6 +36,9 @@ REPORT_TOTAL_SIZE = REPORT_PAYLOAD_SIZE + 1
 
 RESET_MAGIC = 0xA5
 
+#: arg0 of :attr:`Command.ENTER_BOOTLOADER`.
+BOOTLOADER_MAGIC = 0xB7
+
 #: 7-bit address the hub answers to on its I2C slave port.
 I2C_SLAVE_ADDRESS = 0x42
 
@@ -50,6 +53,9 @@ class Command(IntEnum):
     IDENTIFY = 0x04
     RESET = 0x05
     SET_AUTO_OFF = 0x06
+    #: arg0 must be BOOTLOADER_MAGIC. Every output goes off and the board
+    #: restarts into its bootloader for a firmware update. USB only.
+    ENTER_BOOTLOADER = 0x07
 
 
 class Flags(IntFlag):
@@ -162,6 +168,14 @@ class InfoReport:
     current_lsb_na: int
     uid: bytes
     max_channels: int
+    #: Bootloader version as (major, minor, patch), or None when the board has
+    #: none and cannot be updated over USB. Firmware before 1.1 leaves these
+    #: bytes zero, so it reads as None.
+    bootloader: "tuple[int, int, int] | None" = None
+
+    @property
+    def bootloader_version(self) -> str:
+        return "none" if self.bootloader is None else ".".join(map(str, self.bootloader))
 
     @property
     def firmware_version(self) -> str:
@@ -186,6 +200,7 @@ class InfoReport:
         (lsb,) = struct.unpack_from("<I", payload, 8)
         uid = bytes(payload[12:24])
         max_channels = payload[24]
+        bootloader = tuple(payload[25:28]) if len(payload) >= 28 else (0, 0, 0)
 
         return cls(
             proto_version=proto,
@@ -198,6 +213,7 @@ class InfoReport:
             current_lsb_na=lsb,
             uid=uid,
             max_channels=max_channels,
+            bootloader=None if bootloader == (0, 0, 0) else bootloader,
         )
 
 

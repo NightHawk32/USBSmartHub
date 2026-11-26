@@ -40,13 +40,13 @@ measuring current across the shunt and bus voltage at the switch output.
 | Ch | Load switch | Shunt | INA230 | I2C addr | EN pin | FAULT pin | Output pad |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | U2  | U1  | U7  | 0x40 | PC0 (8)   | PC1 (9)  | 1+ |
-| 2 | U10 | U8  | U9  | 0x44 | PC2 (10)  | PC3 (11) | 2+ |
-| 3 | U11 | U13 | U12 | 0x48 | PA4 (20)  | PA5 (21) | 3+ |
-| 4 | U14 | U16 | U15 | 0x4C | PA6 (22)  | PA7 (23) | 4+ |
-| 5 | U28 | U26 | U27 | 0x41 | PC4 (24)  | PC5 (25) | 5+ |
+| 2 | U10 | U8  | U9  | 0x41 | PC2 (10)  | PC3 (11) | 2+ |
+| 3 | U11 | U13 | U12 | 0x42 | PA4 (20)  | PA5 (21) | 3+ |
+| 4 | U14 | U16 | U15 | 0x43 | PA6 (22)  | PA7 (23) | 4+ |
+| 5 | U28 | U26 | U27 | 0x44 | PC4 (24)  | PC5 (25) | 5+ |
 | 6 | U23 | U25 | U24 | 0x45 | PB0 (26)  | PB1 (27) | 6+ |
-| 7 | U22 | U20 | U21 | 0x49 | PB5 (57)  | PB4 (56) | 7+ |
-| 8 | U19 | U17 | U18 | 0x4D | PC12 (53) | PD2 (54) | 8+ |
+| 7 | U22 | U20 | U21 | 0x46 | PB5 (57)  | PB4 (56) | 7+ |
+| 8 | U19 | U17 | U18 | 0x47 | PC12 (53) | PD2 (54) | 8+ |
 
 Numbers in brackets are LQFP-64 pin numbers. Pad `n+` is the switched output
 and pad `nG` is its ground return.
@@ -57,7 +57,8 @@ TRACESWO and is needed for the debug console, so channel 8 was moved off it.
 
 ### INA230 addressing
 
-The address comes from the A0 (pin 1) and A1 (pin 2) strapping:
+The address comes from the A1 (pin 1) and A0 (pin 2) strapping, which puts
+channel n at 0x40 + (n − 1):
 
 | A1 \ A0 | GND | VS | SDA | SCL |
 | --- | --- | --- | --- | --- |

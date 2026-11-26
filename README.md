@@ -1,7 +1,8 @@
 # USB Smart Hub
 
-An eight channel switched 5 V distribution board, its STM32 firmware, a Windows
-desktop application and a Python console client to drive it.
+An eight channel switched 5 V distribution board, its STM32 firmware and USB
+bootloader, a Windows desktop application, a headless service for Linux and
+Windows, and a Python console client to drive it.
 
 Each channel has its own load switch and its own current monitor, so every port
 can be switched independently and its voltage, current and power read back
@@ -21,6 +22,7 @@ share one board without disagreeing about it.
 | Sensing | INA230 per channel across a 33 mΩ shunt |
 | Range | up to about 2.48 A per channel, 100 µA resolution, 1.25 mV bus steps |
 | Control | USB HID, and I2C slave at address 0x42 on the H1 connector |
+| Updates | over USB, through a 32 KB HID bootloader; BOOT0 button for ROM DFU |
 | Debug | TC2030 SWD header, SWD plus SWO trace |
 
 `docs/hardware.md` has the full pin map, the INA230 address derivation, and the
@@ -34,13 +36,15 @@ than on the bench.
 ## Repository layout
 
 ```
-firmware/     STM32F405 firmware, GNU make + arm-none-eabi
-software/     Visual Studio solution: WPF app and its transport library
-python/       console client and library for the same HID interface
-hardware/     the netlist this design was derived from
-docs/         hardware reference, wire protocol and the local APIs
-scripts/      build helpers
-.vscode/      build tasks and J-Link debug targets
+firmware/             STM32F405 firmware, GNU make + arm-none-eabi
+firmware/bootloader/  the USB HID bootloader that takes firmware updates
+software/             .NET solution: WPF app, headless daemon, shared libraries
+python/               console client and library for the same HID interface
+linux/                udev rule, systemd unit and installer for the daemon
+hardware/             the netlist this design was derived from
+docs/                 hardware reference, wire protocol, APIs, firmware updates
+scripts/              build helpers, including the image sealer
+.vscode/              build tasks and J-Link debug targets
 ```
 
 ## Getting started
@@ -64,11 +68,17 @@ Requirements: `make`, `curl`, `python3`, and the .NET SDK for the application.
 ### 2. Build
 
 ```sh
-make firmware      # -> firmware/build/usbSmartHub.elf, .hex, .bin
-make software      # -> the WPF application
-make pytest        # -> checks the python client's protocol parsers
+make firmware      # -> firmware/build/usbSmartHub.elf, .hex, .bin, and the bootloader
+make software      # -> the WPF application and the daemon (the daemon only, on Linux)
+make daemon        # -> software/publish/<rid>/usbsmarthubd, see "Linux and headless"
+make pytest        # -> checks the python client's protocol parsers and update logic
+make selftest      # -> checks the daemon and the update logic, no hardware needed
 make all           # firmware and software
 ```
+
+The firmware is linked to run behind the bootloader, at 0x08008000, and its
+image header is sealed with a size and CRC after linking.
+`firmware/build/usbSmartHub.bin` is the file firmware updates take.
 
 `make -C firmware DEBUG=0` builds the size optimised firmware. The debug build
 is about 28 KB of the 1 MB flash and 6 KB of the 128 KB RAM.
@@ -80,8 +90,13 @@ For a board populated with fewer than eight channels, cap the firmware with
 ### 3. Flash and debug
 
 ```sh
-make flash         # J-Link, device STM32F405RG, SWD
+make flash         # J-Link, SWD: the bootloader and the firmware
+make flash_app     # J-Link: the firmware only
+make update        # over USB, no probe: see "Firmware updates" below
 ```
+
+A board needs `make flash` once, to put the bootloader on it. From then on the
+firmware can be updated over USB.
 
 In VS Code, install the recommended extensions and pick **Firmware: debug
 (J-Link)**. It builds first, loads, and breaks at `main`, with the peripheral
@@ -97,13 +112,14 @@ Earlier boards routed SWO to PA15 where nothing could drive it.
 `software/UsbSmartHub.sln` opens in Visual Studio 2022 or later, and builds with
 `dotnet build` on the command line. It targets .NET 8 and has **no NuGet
 dependencies**: the HID transport is written directly against the Win32 HID API
-so a restore works offline.
+and Linux hidraw, so a restore works offline.
 
-| Project | What it is |
-| --- | --- |
-| `UsbSmartHub.Core` | protocol, HID transport, device discovery, the simulator |
-| `UsbSmartHub.Service` | the local web API and the MCP server |
-| `UsbSmartHub.App` | the WPF user interface |
+| Project | Runs on | What it is |
+| --- | --- | --- |
+| `UsbSmartHub.Core` | Windows, Linux | protocol, HID transport, discovery, simulator, firmware updater |
+| `UsbSmartHub.Service` | Windows, Linux | the local web API, the MCP server, settings |
+| `UsbSmartHub.App` | Windows | the WPF user interface |
+| `UsbSmartHub.Daemon` | Windows, Linux | `usbsmarthubd`, the same servers with no window |
 
 What it does:
 
@@ -123,6 +139,8 @@ What it does:
   serial number so it follows the board to a different USB port.
 - **Serves a web API and an MCP server**, both on by default, so test scripts
   and AI tools can read the ports and switch them. See below.
+- **Updates firmware.** **Update firmware…** in a hub's header writes a new
+  image over USB. See [Firmware updates](#firmware-updates).
 - **Simulates hardware.** See below.
 
 ### Launch options
@@ -201,7 +219,9 @@ their names, switch them, rename them, clear faults and identify a board.
 
 ### Settings
 
-Written to `%APPDATA%\usbSmartHub\settings.json`:
+Written to `%APPDATA%\usbSmartHub\settings.json`, or
+`~/.config/usbSmartHub/settings.json` for the daemon on Linux (the systemd
+service keeps its own in `/var/lib/usbsmarthub`):
 
 ```json
 {
@@ -223,6 +243,68 @@ Saves are debounced and written through a temporary file, so typing a label does
 not hit the disk on every keystroke and an interrupted write cannot leave a
 half written config behind. A damaged file is discarded and replaced with
 defaults rather than stopping the application from starting.
+
+## Linux and headless
+
+`usbsmarthubd` runs the Web API and the MCP server with no window, through the
+same code as the desktop application, so a script or an AI client cannot tell
+the two apart. It is what a Linux machine, a Raspberry Pi on a test bench or a
+CI runner uses, and it works on Windows too.
+
+```sh
+make daemon                     # this machine; RID=linux-arm64 for a Pi
+sudo linux/install.sh           # account, udev rule, systemd unit, started
+usbsmarthubd list               # boards attached, in either mode
+journalctl -u usbsmarthubd -f   # the service's log
+```
+
+`make daemon` publishes a self contained build, so the target needs no .NET
+runtime: build on any machine with `RID=linux-arm64` and copy
+`software/publish/linux-arm64` to the Pi. `SELF_CONTAINED=0` builds against an
+installed .NET 8 runtime instead.
+
+Run by hand rather than as a service, it takes the desktop application's
+switches:
+
+```sh
+usbsmarthubd serve --web-port=9100 --no-mcp
+usbsmarthubd serve --simulate=2 --channels=4    # no hardware needed
+```
+
+On Linux the hub is reached through `/dev/hidrawN`, which belongs to root
+unless `linux/99-usbsmarthub.rules` is installed. The rule gives the
+`usbsmarthub` group read and write access, and the user at the desktop access
+via `uaccess`; `install.sh` sets it up and adds the invoking user to the group.
+The Python client needs the same rule, plus `pip install hidapi`.
+
+The servers listen on 127.0.0.1 only, as in the desktop application. To use
+them from another machine, tunnel rather than expose them:
+`ssh -L 8765:127.0.0.1:8765 -L 8766:127.0.0.1:8766 user@bench-pi`.
+
+Run either the desktop application or the daemon on one machine, not both:
+they would compete for the same ports.
+
+## Firmware updates
+
+The firmware is updated over USB, with no driver and no debug probe, by any of
+the PC tools:
+
+```sh
+usbsmarthubd update firmware/build/usbSmartHub.bin --hub=4E9C1B
+python -m usbsmarthub -s 4E9C1B update firmware/build/usbSmartHub.bin
+make update HUB=4E9C1B
+```
+
+or **Update firmware…** in the desktop application. Every output switches off
+for the ten seconds or so the update takes. The new image is checked against
+its CRC before the bootloader starts it, so an interrupted update leaves the
+board waiting in the bootloader (red LED lit, green blinking) until it is run
+again, never with half an image.
+
+Boards flashed before firmware 1.1 have no bootloader yet and need one
+`make flash`, or ST's ROM DFU via the BOOT0 button.
+`docs/firmware-update.md` has the details, the flash layout, the image format
+and the bootloader's protocol.
 
 ## Controlling the hub from your own code
 
@@ -248,7 +330,7 @@ S 0x84 0x20 Sr 0x85 <read 48 bytes> P
 
 R7 and R9 pull that bus up on the board, so a master needs none of its own.
 
-**Over HTTP**, while the desktop application is running, at
+**Over HTTP**, while the desktop application or the daemon is running, at
 `http://127.0.0.1:8765`. See `docs/integrations.md`.
 
 **From Python**, see below.
@@ -266,6 +348,7 @@ python -m usbsmarthub info          # firmware, channel count, shunt, unique ID
 python -m usbsmarthub monitor       # live table
 python -m usbsmarthub on 3          # channel 3 on, 1 based as silkscreened
 python -m usbsmarthub mask 0x0F     # channels 1..4 on, rest off
+python -m usbsmarthub update usbSmartHub.bin   # new firmware over USB
 python -m usbsmarthub selftest      # check the parsers, no hardware needed
 ```
 
@@ -306,8 +389,9 @@ while running.
 
 ## A note on USB identifiers
 
-`0x1209` is the [pid.codes](https://pid.codes) community vendor ID and
-`0x5B01` is a placeholder. Register a product ID, or use your own vendor ID,
-before these boards leave the lab. Both are defined once in
-`firmware/include/hub_protocol.h` and mirrored in `Protocol.cs` and
-`protocol.py`.
+`0x1209` is the [pid.codes](https://pid.codes) community vendor ID, and
+`0x5B01` (firmware) and `0x5B02` (bootloader) are placeholders. Register
+product IDs, or use your own vendor ID, before these boards leave the lab. They
+are defined once in `firmware/include/hub_protocol.h` and `boot_protocol.h`,
+and mirrored in `Protocol.cs`, `BootProtocol.cs`, `protocol.py`,
+`bootloader.py` and `linux/99-usbsmarthub.rules`.

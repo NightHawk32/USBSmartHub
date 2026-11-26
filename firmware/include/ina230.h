@@ -48,6 +48,7 @@ typedef struct {
     I2C_HandleTypeDef *i2c;
     uint8_t            addr;    /**< 7-bit address. */
     uint8_t            online;  /**< Set once the manufacturer ID matched.  */
+    uint16_t           shunt_mohm; /**< Sense resistor, 0 when not fitted.  */
 } ina230_t;
 
 /**
@@ -57,16 +58,22 @@ typedef struct {
  * @return HAL_OK when the device is present and configured.
  */
 HAL_StatusTypeDef ina230_init(ina230_t *dev, I2C_HandleTypeDef *i2c,
-                              uint8_t addr, uint16_t calibration);
+                              uint8_t addr, uint16_t calibration,
+                              uint16_t shunt_mohm);
 
 /** Reads bus voltage in millivolts. */
 HAL_StatusTypeDef ina230_read_bus_mv(ina230_t *dev, uint16_t *bus_mv);
 
-/** Reads current in units of 100 uA, matching the configured current LSB. */
+/**
+ * Reads current in units of 100 uA.
+ *
+ * Worked out from the shunt voltage register and this channel's own
+ * shunt_mohm rather than from the CURRENT register, whose scaling is set by a
+ * single CALIBRATION value. That keeps the reading right when channels carry
+ * different sense resistors, as they do on a board fitted for testing. A
+ * channel with no shunt fitted reads 0.
+ */
 HAL_StatusTypeDef ina230_read_current_100ua(ina230_t *dev, int16_t *current);
-
-/** Reads power in milliwatts. Power LSB is 25 times the current LSB. */
-HAL_StatusTypeDef ina230_read_power_mw(ina230_t *dev, uint16_t *power_mw);
 
 #ifdef __cplusplus
 }

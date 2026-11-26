@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <!-- Only for the tray NotifyIcon, which WPF has no equivalent of. -->
     <UseWindowsForms>true</UseWindowsForms>

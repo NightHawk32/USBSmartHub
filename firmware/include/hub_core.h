@@ -59,6 +59,16 @@ void hub_core_fill_info(hub_info_report_t *info);
 /** Current enable mask, exposed for the I2C register map. */
 uint8_t hub_core_enable_mask(void);
 
+/** Bit n set when channel n's INA230 answered at start up. */
+uint8_t hub_core_online_mask(void);
+
+/**
+ * Prints what start up found on every channel slot over SWO: the INA230
+ * address and whether it answered, the FAULT pin level and, for a sensor that
+ * answered, one bus voltage reading. Meant for board bring up.
+ */
+void hub_core_trace_boot(void);
+
 #ifdef __cplusplus
 }
 #endif

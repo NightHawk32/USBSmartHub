@@ -42,6 +42,18 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
         });
 
+        // Simulated hubs have no firmware to replace, so they are not offered.
+        UpdateFirmwareCommand = new RelayCommand(
+            parameter =>
+            {
+                if (parameter is HubViewModel hub)
+                {
+                    _ = FirmwareUpdate.RunAsync(System.Windows.Application.Current?.MainWindow,
+                                                hub.SerialNumber, hub.DisplayName);
+                }
+            },
+            parameter => parameter is HubViewModel { IsSimulated: false } && !FirmwareUpdate.IsRunning);
+
         AddSimulatedHubCommand = new RelayCommand(_ => _watcher.AddSimulatedHub(_simulatedChannels));
         RemoveSimulatedHubCommand = new RelayCommand(
             _ => _watcher.RemoveSimulatedHub(),
@@ -81,6 +93,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public IReadOnlyList<IntegrationViewModel> Integrations => [WebApi, Mcp];
 
     public RelayCommand AllHubsOffCommand { get; }
+
+    /// <summary>Asks for an image and updates the hub given as the parameter.</summary>
+    public RelayCommand UpdateFirmwareCommand { get; }
+
+    /// <summary>The banner showing an update in progress, or its outcome.</summary>
+    public FirmwareUpdateViewModel FirmwareUpdate { get; } = new();
 
     public RelayCommand AddSimulatedHubCommand { get; }
 

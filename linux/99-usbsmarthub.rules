@@ -1,0 +1,23 @@
+# USB Smart Hub: let non-root users open the hub's hidraw node.
+#
+# Without this, /dev/hidrawN belongs to root and the daemon, the Python client
+# and "usbsmarthubd update" can only run under sudo.
+#
+#   0x5B01  the hub's firmware
+#   0x5B02  its bootloader, which a firmware update talks to
+#
+# Members of the "usbsmarthub" group get read/write access, which is how the
+# systemd service account and SSH users reach it. TAG+="uaccess" also grants
+# access to whoever is logged in at the machine's desktop, with no group
+# needed. linux/install.sh creates the group; to do it by hand:
+#
+#   sudo groupadd --system usbsmarthub
+#   sudo usermod -aG usbsmarthub "$USER"      # then log in again
+#   sudo cp linux/99-usbsmarthub.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw
+#
+# Both IDs sit under the pid.codes vendor 0x1209 and are placeholders; if
+# they change, change them here as well as in firmware/include.
+
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="5b01", MODE="0660", GROUP="usbsmarthub", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="5b02", MODE="0660", GROUP="usbsmarthub", TAG+="uaccess"

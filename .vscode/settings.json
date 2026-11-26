@@ -18,5 +18,6 @@
   "cortex-debug.variableUseNaturalFormat": true,
   "//": "Set this if JLinkGDBServerCL is not on PATH, e.g. C:/Program Files/SEGGER/JLink/JLinkGDBServerCL.exe",
   "cortex-debug.JLinkGDBServerPath": "JLinkGDBServerCL",
-  "dotnet.defaultSolution": "software/UsbSmartHub.sln"
+  "dotnet.defaultSolution": "software/UsbSmartHub.sln",
+  "cmake.sourceDirectory": "C:/Users/Lukas/Documents/Projekte/81_USBSmartHub/tools/cmsis_core/NN"
 }

@@ -10,11 +10,16 @@
 #
 # Build:
 #     make firmware             build firmware/build/usbSmartHub.elf/.hex/.bin
-#     make software             build the WPF application (needs the dotnet SDK)
+#     make software             build the PC software (needs the dotnet SDK): the
+#                               whole solution on Windows, the daemon on Linux
+#     make daemon               publish the headless daemon for this machine, or
+#                               for RID=linux-arm64 / linux-x64 / win-x64
+#     make selftest             check the update logic and the daemon, no hardware
 #     make pytest               run the python client's protocol self test
 #     make check_netlist        verify firmware/src/board.c against the netlist
 #     make all                  firmware and software
-#     make flash                flash the firmware over J-Link
+#     make flash                flash bootloader and firmware over J-Link
+#     make update               update a hub's firmware over USB (HUB=serial)
 #     make size                 report firmware flash and RAM usage
 #     make clean                clean both build trees
 ###############################################################################
@@ -213,14 +218,58 @@ size:
 # ---------------------------------------------------------------------------
 # PC software
 # ---------------------------------------------------------------------------
+# The WPF application only builds on Windows; elsewhere the daemon and the
+# libraries it needs are built on their own.
+DAEMON_PROJECT := $(SOFTWARE_DIR)/src/UsbSmartHub.Daemon/UsbSmartHub.Daemon.csproj
+
 .PHONY: software
 software:
+ifeq ($(HOST),windows)
 	@dotnet build "$(SOFTWARE_DIR)/UsbSmartHub.sln" -c Release
+else
+	@dotnet build "$(DAEMON_PROJECT)" -c Release
+endif
+
+# Runtime identifier for "make daemon": this machine unless RID is given.
+ifeq ($(HOST),windows)
+  HOST_RID := win-x64
+else ifeq ($(HOST),macos)
+  HOST_RID := osx-$(if $(filter arm64,$(UNAME_M)),arm64,x64)
+else ifeq ($(UNAME_M),aarch64)
+  HOST_RID := linux-arm64
+else ifneq (,$(filter armv7%,$(UNAME_M)))
+  HOST_RID := linux-arm
+else
+  HOST_RID := linux-x64
+endif
+RID ?= $(HOST_RID)
+
+# Self contained by default, so the target machine needs no .NET runtime: a
+# Raspberry Pi gets the folder and runs it. That needs the runtime pack for
+# RID, which dotnet downloads once; SELF_CONTAINED=0 publishes against an
+# installed .NET 8 runtime instead and stays offline.
+SELF_CONTAINED ?= 1
+DAEMON_OUT := $(SOFTWARE_DIR)/publish/$(RID)
+
+.PHONY: daemon
+daemon:
+	@dotnet publish "$(DAEMON_PROJECT)" -c Release -r $(RID) 	  $(if $(filter 1,$(SELF_CONTAINED)),--self-contained,--no-self-contained) 	  -o "$(DAEMON_OUT)"
+	@echo "==> $(DAEMON_OUT)/usbsmarthubd"
+
+.PHONY: selftest
+selftest:
+	@dotnet run --project "$(DAEMON_PROJECT)" -c Release -- selftest 	  $(if $(wildcard $(FIRMWARE_DIR)/build/usbSmartHub.bin),--image="$(FIRMWARE_DIR)/build/usbSmartHub.bin")
+
+# make update                       the only hub attached
+# make update HUB=4E9C1B            the one whose serial ends in 4E9C1B
+.PHONY: update
+update:
+	@dotnet run --project "$(DAEMON_PROJECT)" -c Release -- update 	  "$(FIRMWARE_DIR)/build/usbSmartHub.bin" $(if $(HUB),--hub=$(HUB))
 
 .PHONY: software_clean
 software_clean:
 	-@dotnet clean "$(SOFTWARE_DIR)/UsbSmartHub.sln" -c Release
-	@rm -rf "$(SOFTWARE_DIR)"/src/*/bin "$(SOFTWARE_DIR)"/src/*/obj
+	@rm -rf "$(SOFTWARE_DIR)"/src/*/bin "$(SOFTWARE_DIR)"/src/*/obj "$(SOFTWARE_DIR)"/publish
 
 # ---------------------------------------------------------------------------
 # Python client
@@ -242,4 +291,4 @@ clean: firmware_clean software_clean
 
 .PHONY: help
 help:
-	@sed -n '2,17p' "$(ROOT_DIR)/Makefile" | sed -e 's/^#//' -e 's/^ //'
+	@sed -n '2,/^####/p' "$(ROOT_DIR)/Makefile" | sed -e '/^####/d' -e 's/^#//' -e 's/^ //'

@@ -6,8 +6,10 @@
 #include <string.h>
 
 #include "board.h"
+#include "boot_protocol.h"
 #include "hub_core.h"
 #include "ina230.h"
+#include "trace.h"
 
 /** A FAULT input has to stay low this long before it counts as a real fault. */
 #define FAULT_DEBOUNCE_MS       20u
@@ -140,7 +142,7 @@ void hub_core_init(I2C_HandleTypeDef *ina_i2c)
 
     for (i = 0u; i < BOARD_MAX_CHANNELS; i++) {
         (void)ina230_init(&s_ina[i], s_ina_i2c, g_board_channels[i].ina_addr,
-                          BOARD_INA_CALIBRATION);
+                          BOARD_INA_CALIBRATION, g_board_shunt_mohm[i]);
     }
 
     detect_channel_count();
@@ -150,6 +152,42 @@ void hub_core_init(I2C_HandleTypeDef *ina_i2c)
 uint8_t hub_core_channel_count(void)
 {
     return s_channel_count;
+}
+
+uint8_t hub_core_online_mask(void)
+{
+    uint8_t mask = 0u;
+    uint32_t i;
+
+    for (i = 0u; i < BOARD_MAX_CHANNELS; i++) {
+        if (s_ina[i].online) {
+            mask |= (uint8_t)(1u << i);
+        }
+    }
+    return mask;
+}
+
+void hub_core_trace_boot(void)
+{
+    uint32_t i;
+
+    for (i = 0u; i < BOARD_MAX_CHANNELS; i++) {
+        const board_channel_t *ch = &g_board_channels[i];
+        uint8_t fault_high = (HAL_GPIO_ReadPin(ch->pg_port, ch->pg_pin) == GPIO_PIN_SET);
+        uint16_t bus_mv = 0u;
+
+        trace_printf("  ch%u  %s  INA230 0x%x  shunt %u mR  %s", i + 1u, ch->refdes,
+                     ch->ina_addr, g_board_shunt_mohm[i],
+                     s_ina[i].online ? "ok     " : "absent ");
+        if (s_ina[i].online && ina230_read_bus_mv(&s_ina[i], &bus_mv) == HAL_OK) {
+            trace_printf("  vbus %u mV", bus_mv);
+        }
+        trace_printf("  FAULT %s\r\n", fault_high ? "high" : "LOW");
+    }
+
+    trace_printf("  count %u  online 0x%x%s\r\n", s_channel_count,
+                 hub_core_online_mask(),
+                 s_channels_assumed ? "  (nothing answered, count ASSUMED)" : "");
 }
 
 /* ------------------------------------------------------------------------ */
@@ -210,7 +248,7 @@ static void poll_one_ina(uint32_t now)
         s_next_ina_retry_ms = now + INA_RETRY_INTERVAL_MS;
 
         if (ina230_init(dev, s_ina_i2c, g_board_channels[idx].ina_addr,
-                        BOARD_INA_CALIBRATION) != HAL_OK) {
+                        BOARD_INA_CALIBRATION, g_board_shunt_mohm[idx]) != HAL_OK) {
             meas->bus_mv = 0u;
             meas->current_100ua = 0;
             meas->power_mw = 0u;
@@ -227,7 +265,10 @@ static void poll_one_ina(uint32_t now)
         st = ina230_read_current_100ua(dev, &current);
     }
     if (st == HAL_OK) {
-        st = ina230_read_power_mw(dev, &power_mw);
+        /* P = V * I; mV * 100 uA / 10000 = mW. */
+        uint32_t mag = (uint32_t)((current < 0) ? -(int32_t)current : current);
+        uint32_t mw = ((uint32_t)bus_mv * mag + 5000u) / 10000u;
+        power_mw = (mw > 0xFFFFu) ? 0xFFFFu : (uint16_t)mw;
     }
 
     if (st != HAL_OK) {
@@ -335,6 +376,40 @@ void hub_core_poll(void)
     drive_leds(now, (uint8_t)(enable_mask != 0u), (uint8_t)(fault_mask != 0u));
 }
 
+/**
+ * The bootloader's descriptor, or NULL when the board has none: a board that
+ * was flashed with a monolithic image over SWD before the bootloader existed.
+ */
+static const boot_bl_info_t *bootloader_info(void)
+{
+    const boot_bl_info_t *bl =
+        (const boot_bl_info_t *)(BOOT_FLASH_BASE + BOOT_BL_INFO_OFFSET);
+
+    return (bl->magic == BOOT_BL_MAGIC) ? bl : NULL;
+}
+
+/**
+ * Restarts into the bootloader. Every output goes off first, exactly as for a
+ * plain reset: the bootloader does not supervise faults, so it must not be
+ * left driving loads it cannot see.
+ */
+static void enter_bootloader(void)
+{
+    uint32_t i;
+
+    for (i = 0u; i < BOARD_MAX_CHANNELS; i++) {
+        s_ch[i].enabled = 0u;
+        channel_apply(i);
+    }
+
+    BOOT_MAILBOX->magic     = BOOT_REQUEST_MAGIC;
+    BOOT_MAILBOX->magic_inv = ~BOOT_REQUEST_MAGIC;
+    BOOT_MAILBOX->reason    = BOOT_REASON_REQUESTED;
+    __DSB();
+
+    HAL_NVIC_SystemReset();
+}
+
 /* ------------------------------------------------------------------------ */
 /* Commands                                                                  */
 /* ------------------------------------------------------------------------ */
@@ -402,6 +477,19 @@ int hub_core_execute(uint8_t cmd, uint8_t arg0, uint8_t arg1, hub_cmd_source_t s
         }
         return 0;
 
+    case HUB_CMD_ENTER_BOOTLOADER:
+        /*
+         * Refused over I2C, where an update cannot be finished, and refused
+         * without a bootloader to go to, where the reset would only leave the
+         * board running this same image with every output dropped.
+         */
+        if (src != HUB_SRC_USB || arg0 != HUB_CMD_BOOTLOADER_MAGIC ||
+            bootloader_info() == NULL) {
+            return -1;
+        }
+        enter_bootloader();
+        return 0;   /* not reached */
+
     default:
         return -1;
     }
@@ -432,4 +520,13 @@ void hub_core_fill_info(hub_info_report_t *info)
     info->current_lsb_na  = BOARD_INA_CURRENT_LSB_NA;
 
     board_read_uid(info->uid);
+
+    {
+        const boot_bl_info_t *bl = bootloader_info();
+        if (bl != NULL) {
+            info->bl_major = bl->bl_major;
+            info->bl_minor = bl->bl_minor;
+            info->bl_patch = bl->bl_patch;
+        }
+    }
 }

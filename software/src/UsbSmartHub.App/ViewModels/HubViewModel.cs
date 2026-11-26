@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Threading;
 using UsbSmartHub.Core;
+using UsbSmartHub.Service;
 
 namespace UsbSmartHub.App.ViewModels;
 

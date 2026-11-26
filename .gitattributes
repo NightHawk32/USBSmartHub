@@ -9,6 +9,8 @@ Makefile        text eol=lf
 *.ld            text eol=lf
 *.s             text eol=lf
 *.S             text eol=lf
+*.rules         text eol=lf
+*.service       text eol=lf
 
 # Visual Studio rewrites these with CRLF whatever we do.
 *.sln           text eol=crlf

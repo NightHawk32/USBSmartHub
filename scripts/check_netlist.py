@@ -45,7 +45,10 @@ POWER_PINS = {
     19: "3.3V_MCU", 32: "3.3V_MCU", 48: "3.3V_MCU", 63: "GND", 64: "3.3V_MCU",
 }
 
-# INA230 / INA226 address from the A0 (pin 1) and A1 (pin 2) strapping.
+# INA230 / INA226 address from the A1 (pin 1) and A0 (pin 2) strapping, as
+# the VSSOP-10 pinout has them. Rev 1 bring-up confirmed this on the bus: the
+# six fitted parts answer at 0x40..0x45, which the reverse assumption cannot
+# produce.
 STRAP_LEVEL = {"GND": "GND", "3.3V_MCU": "VS", "SDA1": "SDA", "SCL1": "SCL"}
 ADDRESS_TABLE = {
     ("GND", "GND"): 0x40, ("GND", "VS"): 0x41, ("GND", "SDA"): 0x42, ("GND", "SCL"): 0x43,
@@ -83,8 +86,8 @@ def derive_channels(components, nets):
 
     addresses = {}
     for ina in inas:
-        a0 = STRAP_LEVEL[pin_to_net[ina + "-1"]]
-        a1 = STRAP_LEVEL[pin_to_net[ina + "-2"]]
+        a1 = STRAP_LEVEL[pin_to_net[ina + "-1"]]
+        a0 = STRAP_LEVEL[pin_to_net[ina + "-2"]]
         addresses[ina] = ADDRESS_TABLE[(a1, a0)]
 
     rows = []

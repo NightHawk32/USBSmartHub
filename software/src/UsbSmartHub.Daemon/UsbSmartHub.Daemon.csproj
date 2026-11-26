@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>UsbSmartHub.Daemon</RootNamespace>
+    <AssemblyName>usbsmarthubd</AssemblyName>
+    <Description>Headless USB Smart Hub service and firmware updater, for Linux and Windows.</Description>
+    <!-- No ICU needed: nothing here is culture sensitive, and minimal Linux
+         images and Raspberry Pi OS Lite often lack libicu. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UsbSmartHub.Core\UsbSmartHub.Core.csproj" />
+    <ProjectReference Include="..\UsbSmartHub.Service\UsbSmartHub.Service.csproj" />
+  </ItemGroup>
+</Project>

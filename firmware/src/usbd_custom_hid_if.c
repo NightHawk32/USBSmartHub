@@ -17,7 +17,7 @@
  * The logical range, report size and report count are global items, so they
  * are stated once and inherited by all three reports below.
  */
-__ALIGN_BEGIN static uint8_t s_report_desc[USBD_CUSTOM_HID_REPORT_DESC_SIZE] __ALIGN_END = {
+__ALIGN_BEGIN static uint8_t s_report_desc[] __ALIGN_END = {
     0x06, LOBYTE(HUB_HID_USAGE_PAGE), HIBYTE(HUB_HID_USAGE_PAGE), /* USAGE_PAGE (vendor) */
     0x09, HUB_HID_USAGE,                    /* USAGE                          */
     0xA1, 0x01,                             /* COLLECTION (Application)       */
@@ -49,6 +49,9 @@ __ALIGN_BEGIN static uint8_t s_report_desc[USBD_CUSTOM_HID_REPORT_DESC_SIZE] __A
 _Static_assert(sizeof(s_report_desc) == USBD_CUSTOM_HID_REPORT_DESC_SIZE,
                "USBD_CUSTOM_HID_REPORT_DESC_SIZE does not match s_report_desc");
 
+/** Set by hub_hid_attach(), needed to re-arm the OUT endpoint. */
+static USBD_HandleTypeDef *s_pdev;
+
 /** Buffer backing GET_REPORT for the feature report. */
 __ALIGN_BEGIN static uint8_t s_feature_buf[HUB_REPORT_TOTAL_SIZE] __ALIGN_END;
 
@@ -64,6 +67,11 @@ USBD_CUSTOM_HID_ItfTypeDef HUB_HID_fops = {
     hub_hid_out_event,
     hub_hid_get_report,
 };
+
+void hub_hid_attach(USBD_HandleTypeDef *pdev)
+{
+    s_pdev = pdev;
+}
 
 static int8_t hub_hid_init(void)
 {
@@ -82,19 +90,28 @@ static int8_t hub_hid_deinit(void)
  * Only report ID 2 carries commands. Anything else is dropped rather than
  * guessed at, because a command byte and a report ID share the same value
  * space and misreading one as the other would switch the wrong output.
+ *
+ * From version 2.11 the ST class driver no longer re-arms the OUT endpoint by
+ * itself after delivering a report; the interface has to. Without this the
+ * board accepted the first command after enumeration and NAKed every later
+ * one, so a host write would hang on the second command.
  */
 static int8_t hub_hid_out_event(uint8_t *report_buffer)
 {
     const hub_command_report_t *cmd;
+    int8_t result = USBD_FAIL;
 
-    if (report_buffer[0] != HUB_REPORT_ID_COMMAND) {
-        return USBD_FAIL;
+    if (report_buffer[0] == HUB_REPORT_ID_COMMAND) {
+        cmd = (const hub_command_report_t *)&report_buffer[1];
+        (void)hub_core_execute(cmd->cmd, cmd->arg0, cmd->arg1, HUB_SRC_USB);
+        result = USBD_OK;
     }
 
-    cmd = (const hub_command_report_t *)&report_buffer[1];
-    (void)hub_core_execute(cmd->cmd, cmd->arg0, cmd->arg1, HUB_SRC_USB);
+    if (s_pdev != NULL) {
+        (void)USBD_CUSTOM_HID_ReceivePacket(s_pdev);
+    }
 
-    return USBD_OK;
+    return result;
 }
 
 /** Serves GET_REPORT for the feature report describing this board. */

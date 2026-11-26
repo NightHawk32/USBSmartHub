@@ -37,6 +37,9 @@ public static class Protocol
 
     public const byte ResetMagic = 0xA5;
 
+    /// <summary>arg0 of <see cref="HubCommand.EnterBootloader"/>.</summary>
+    public const byte BootloaderMagic = 0xB7;
+
     /// <summary>7-bit address the hub answers to on its I2C slave port.</summary>
     public const byte I2CSlaveAddress = 0x42;
 
@@ -68,6 +71,11 @@ public enum HubCommand : byte
     Reset = 0x05,
     /// <summary>arg0 = 0 report faults only, non-zero also latches the channel off.</summary>
     SetAutoOff = 0x06,
+    /// <summary>
+    /// arg0 must be <see cref="Protocol.BootloaderMagic"/>. Switches every
+    /// output off and restarts into the bootloader. USB only.
+    /// </summary>
+    EnterBootloader = 0x07,
 }
 
 [Flags]
@@ -175,6 +183,15 @@ public sealed class InfoReport
     /// <summary>Channels the firmware was built for, an upper bound on ChannelCount.</summary>
     public byte MaxChannels { get; init; }
 
+    /// <summary>
+    /// Version of the bootloader on the board, or null when there is none, in
+    /// which case the firmware can only be replaced over SWD or ROM DFU.
+    /// Firmware older than 1.1 leaves these bytes zero, so it reads as none.
+    /// </summary>
+    public Version? BootloaderVersion { get; init; }
+
+    public bool HasBootloader => BootloaderVersion is not null;
+
     public string FirmwareVersion => $"{FirmwareMajor}.{FirmwareMinor}.{FirmwarePatch}";
 
     public double ShuntMilliohms => ShuntUOhmX10 / 100.0;
@@ -201,6 +218,9 @@ public sealed class InfoReport
             CurrentLsbNa = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(8, 4)),
             UniqueId = payload.Slice(12, 12).ToArray(),
             MaxChannels = payload[24],
+            BootloaderVersion = payload[25] == 0 && payload[26] == 0 && payload[27] == 0
+                ? null
+                : new Version(payload[25], payload[26], payload[27]),
         };
     }
 }

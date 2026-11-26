@@ -332,6 +332,12 @@
                                     </StackPanel>
                                 </StackPanel>
 
+                                <Button Style="{StaticResource GhostButton}" Content="Update firmware…"
+                                        Command="{Binding DataContext.UpdateFirmwareCommand,
+                                                  RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}" Margin="0,0,8,0"
+                                        Visibility="{Binding IsSimulated, Converter={StaticResource NotBoolToVis}}"
+                                        ToolTip="Write new firmware to this board over USB. Every output switches off meanwhile."/>
                                 <Button Style="{StaticResource GhostButton}" Content="Identify"
                                         Command="{Binding IdentifyCommand}" Margin="0,0,8,0"
                                         ToolTip="Blinks both LEDs on the board for three seconds"/>
@@ -489,6 +495,44 @@
                                    HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Grid>
+
+                <!-- Firmware update banner. It sits outside the selected hub's
+                     pane because that hub disappears from the list while it is in
+                     the bootloader, and the banner has to stay up throughout. -->
+                <Border Grid.Column="1" DataContext="{Binding FirmwareUpdate}"
+                        Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}"
+                        VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
+                        Margin="18" Padding="18,14" CornerRadius="8"
+                        Background="{StaticResource SurfaceRaisedBrush}"
+                        BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimaryBrush}"/>
+                            <TextBlock Text="{Binding Message}" Margin="0,4,0,0" FontSize="12"
+                                       TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <ProgressBar Margin="0,10,0,0" Height="4" Minimum="0" Maximum="1"
+                                         Value="{Binding Fraction, Mode=OneWay}"
+                                         IsIndeterminate="{Binding IsIndeterminate}"
+                                         Foreground="{StaticResource AccentBrush}"
+                                         Background="{StaticResource BorderBrush}" BorderThickness="0"
+                                         Visibility="{Binding HasFailed, Converter={StaticResource NotBoolToVis}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
+                                    Margin="18,0,0,0">
+                            <Button Style="{StaticResource GhostButton}" Content="Cancel"
+                                    Command="{Binding CancelCommand}"
+                                    Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"/>
+                            <Button Style="{StaticResource GhostButton}" Content="Close"
+                                    Command="{Binding DismissCommand}"
+                                    Visibility="{Binding IsRunning, Converter={StaticResource NotBoolToVis}}"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
             </Grid>
         </Grid>
     </Border>

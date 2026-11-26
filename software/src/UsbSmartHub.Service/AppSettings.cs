@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 
-namespace UsbSmartHub.App;
+namespace UsbSmartHub.Service;
 
 /// <summary>Settings remembered for one physical hub, keyed by its serial number.</summary>
 public sealed class HubSettings
@@ -47,9 +47,14 @@ public sealed class ServerSettings
 /// <summary>
 /// Everything the application persists between runs.
 ///
-/// Written to %APPDATA%\usbSmartHub\settings.json. Hubs are keyed by serial
-/// number rather than by device path, so labels follow a board when it moves
-/// to a different USB port or a different machine's profile is copied over.
+/// Written to %APPDATA%\usbSmartHub\settings.json on Windows and
+/// ~/.config/usbSmartHub/settings.json on Linux; the headless daemon can be
+/// pointed elsewhere. Hubs are keyed by serial number rather than by device
+/// path, so labels follow a board when it moves to a different USB port or a
+/// different machine's profile is copied over.
+///
+/// The desktop application and the daemon share this one format, so a board
+/// named in the window keeps its names when the same file serves a daemon.
 /// </summary>
 public sealed class AppSettings
 {
@@ -126,6 +131,13 @@ public sealed class SettingsStore : IDisposable
     public string FilePath { get; }
 
     public AppSettings Settings { get; private set; } = new();
+
+    /// <summary>
+    /// Held while the file is serialised. A caller that changes
+    /// <see cref="Settings"/> from more than one thread, as the daemon's two
+    /// servers do, takes it too, so a save never sees a half made change.
+    /// </summary>
+    public object SyncRoot => _lock;
 
     public SettingsStore(string? filePath = null)
     {

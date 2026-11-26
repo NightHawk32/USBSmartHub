@@ -47,8 +47,14 @@ extern "C" {
 #define CUSTOM_HID_FS_BINTERVAL         0x01U
 #define CUSTOM_HID_HS_BINTERVAL         0x01U
 
-/** Length of USBD_CustomHID_ReportDesc in usbd_custom_hid_if.c. */
-#define USBD_CUSTOM_HID_REPORT_DESC_SIZE  49U
+/**
+ * Length of the report descriptor in usbd_custom_hid_if.c. The bootloader
+ * shares this file but has a descriptor of its own, so its makefile defines
+ * the value on the command line instead.
+ */
+#ifndef USBD_CUSTOM_HID_REPORT_DESC_SIZE
+#define USBD_CUSTOM_HID_REPORT_DESC_SIZE  35U
+#endif
 
 /*
  * Hand the whole OUT buffer to the interface layer instead of the two byte
