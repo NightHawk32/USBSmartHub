@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 120" width="500" height="120" role="img" aria-labelledby="title">
+  <title id="title">USB Smart Hub</title>
+  <style>
+    .accent { fill: #2563EB; }
+    .accent-stroke { stroke: #2563EB; }
+    .off { fill: none; stroke: #94A3B8; }
+    .fg { fill: #0F172A; }
+    .muted { fill: #64748B; }
+    @media (prefers-color-scheme: dark) {
+      .accent { fill: #60A5FA; }
+      .accent-stroke { stroke: #60A5FA; }
+      .off { stroke: #64748B; }
+      .fg { fill: #F1F5F9; }
+      .muted { fill: #94A3B8; }
+    }
+  </style>
+
+  <!-- Mark: one input, a bus, eight switched ports (some on, some off). -->
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <!-- Input node -->
+    <circle class="accent-stroke" cx="60" cy="101" r="9" fill="none" stroke-width="5"/>
+    <circle class="accent" cx="60" cy="101" r="3.5"/>
+    <!-- Stem and bus -->
+    <path class="accent-stroke" d="M60 92 V60 M17 60 H103" fill="none" stroke-width="6"/>
+    <!-- Drops to the ports -->
+    <path class="accent-stroke" fill="none" stroke-width="4"
+          d="M18 60 V42 M30 60 V42 M42 60 V42 M54 60 V42 M66 60 V42 M78 60 V42 M90 60 V42 M102 60 V42"/>
+    <!-- Ports: on = filled, off = outline -->
+    <rect class="accent" x="14" y="16" width="8" height="22" rx="4"/>
+    <rect class="accent" x="26" y="16" width="8" height="22" rx="4"/>
+    <rect class="off" x="39" y="17.5" width="6" height="19" rx="3" stroke-width="3"/>
+    <rect class="accent" x="50" y="16" width="8" height="22" rx="4"/>
+    <rect class="accent" x="62" y="16" width="8" height="22" rx="4"/>
+    <rect class="off" x="75" y="17.5" width="6" height="19" rx="3" stroke-width="3"/>
+    <rect class="accent" x="86" y="16" width="8" height="22" rx="4"/>
+    <rect class="off" x="99" y="17.5" width="6" height="19" rx="3" stroke-width="3"/>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="138" y="66" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif"
+        font-size="46" letter-spacing="-0.5">
+    <tspan class="fg" font-weight="800">USB</tspan><tspan class="fg" font-weight="400" dx="10">Smart</tspan><tspan class="accent" font-weight="800" dx="10">Hub</tspan>
+  </text>
+  <text class="muted" x="140" y="96" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif"
+        font-size="16" letter-spacing="1.6">8 SWITCHED · MEASURED · USB PORTS</text>
+</svg>

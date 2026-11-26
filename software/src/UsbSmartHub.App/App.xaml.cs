@@ -60,13 +60,29 @@ public partial class App : Application
 
         _trayIcon = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = LoadTrayIcon(),
             Visible = true,
             Text = "USB Smart Hub",
             ContextMenuStrip = menu,
         };
 
         _trayIcon.DoubleClick += (_, _) => ShowWindow();
+    }
+
+    /// <summary>
+    /// The application icon at the size the notification area wants, picked
+    /// from the multi-size .ico so Windows does not scale the 256 px image.
+    /// </summary>
+    private static Icon LoadTrayIcon()
+    {
+        var resource = GetResourceStream(new Uri("pack://application:,,,/Assets/app.ico"));
+        if (resource is null)
+        {
+            return SystemIcons.Application;
+        }
+
+        using var stream = resource.Stream;
+        return new Icon(stream, SystemInformation.SmallIconSize);
     }
 
     /// <summary>Brings the window back from the tray, creating it if needed.</summary>
