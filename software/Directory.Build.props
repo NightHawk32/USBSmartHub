@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -10,9 +10,10 @@
     <Version>1.0.0</Version>
     <Company>usbSmartHub</Company>
     <Product>USB Smart Hub</Product>
-    <!-- The HID transport and the servers are hand written against Win32 and
-         the BCL and carry no NuGet dependencies. The one exception is
-         Velopack in the WPF app, which installs and updates it from GitHub
-         Releases; see docs/releases.md. -->
+    <!-- The HID transport and the servers are hand written against Win32,
+         Linux hidraw and the BCL, so Core, Service and the daemon carry no
+         NuGet dependencies. Only the desktop app has any: Avalonia for the UI
+         on Windows and Linux, and Velopack, which installs and updates it
+         from GitHub Releases; see docs/releases.md. -->
   </PropertyGroup>
 </Project>

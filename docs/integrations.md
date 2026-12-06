@@ -1,7 +1,9 @@
 # Web API and MCP server
 
-The desktop application hosts two local servers, so the hub can be driven by
-something other than the window in front of you:
+The desktop application, on Windows and Linux, hosts two local servers, so the
+hub can be driven by something other than the window in front of you. The
+headless daemon `usbsmarthubd` serves exactly the same two; see
+[linux.md](linux.md).
 
 | | For | Default | Toggle |
 | --- | --- | --- | --- |
@@ -35,12 +37,29 @@ on and measure it in the next line without sleeping. If the board refuses, for
 example a latched fault with auto off enabled, the response says `"on": false`
 rather than failing.
 
-**Both listen on loopback only.** That is partly deliberate and partly forced:
+**Both listen on loopback only** in the desktop app. That is partly deliberate and partly forced:
 any other prefix needs an `http.sys` URL reservation and therefore an elevated
 process, and an unauthenticated API that cuts power to hardware has no business
 on a shared network. There is no authentication, because on loopback there is
 nobody to authenticate. To reach the hub from another machine, put your own
-proxy in front and secure that.
+proxy in front and secure that, or run the daemon with `--bind 0.0.0.0` on an
+isolated lab network.
+
+## Port descriptions
+
+Every port can carry a **description** next to its name: a sentence or two on
+what is plugged in and what it can do or needs, for example *"Raspberry Pi 5
+test target, boots from the SSD, draws up to 3 A, serial console on port 4"*.
+The name says which port is which; the description is what lets an agent, or a
+colleague, pick the right port for a task without asking. It is typed into the
+field under the port's name in the app, and set and read through both servers
+below and the Python client.
+
+Descriptions live in the settings file on each PC, keyed by the hub's serial
+number, so they follow the board to another USB socket but not to another
+machine. The app, the daemon and the Python client all share that file, and a
+change made by one is picked up by the others while they run. They are capped
+at 500 characters.
 
 **A failed bind retries** every second five times and every ten seconds after
 that, for as long as the switch is on, so restarting the application while the
@@ -61,11 +80,16 @@ releasing it later. The rail shows the reason in red while it is failing.
 | `GET /api/hubs/{hub}/ports/{n}` | | one port |
 | `PUT /api/hubs/{hub}/ports/{n}` | `{"on": true}` | the port once it settled |
 | `PUT /api/hubs/{hub}/ports/{n}/name` | `{"name": "DUT 3"}` | the port |
+| `GET /api/hubs/{hub}/ports/{n}/description` | | the port's description |
+| `PUT /api/hubs/{hub}/ports/{n}/description` | `{"description": "Pi 5, 3 A"}` | the port |
 | `POST /api/hubs/{hub}/all` | `{"on": false}` | the hub |
 | `POST /api/hubs/{hub}/clear-faults` | | the hub |
 | `POST /api/hubs/{hub}/identify` | `{"seconds": 3}` | ok |
 | `POST /api/hubs/{hub}/auto-off` | `{"enabled": true}` | the hub |
 | `PUT /api/hubs/{hub}/name` | `{"name": "Bench 2"}` | the hub |
+
+`PUT /api/hubs/{hub}/ports/{n}` also accepts `name` and `description` in the
+same body as `on`. An empty string clears either.
 
 Flags may be given as query parameters instead of a body, which is handy from a
 shell, but `http.sys` rejects a body-bearing method with no `Content-Length`, so
@@ -85,6 +109,7 @@ A port looks like this:
   "number": 3,
   "name": "DUT 3",
   "displayName": "DUT 3",
+  "description": "Raspberry Pi 5 test target, boots from SSD, draws up to 3 A",
   "on": true,
   "faulted": false,
   "powerGood": true,
@@ -165,11 +190,12 @@ or, in a client configured by file:
 | Tool | Arguments | Does |
 | --- | --- | --- |
 | `list_hubs` | | lists the boards, with serials and port counts |
-| `list_ports` | `hub?` | every port, its name, state and readings |
+| `list_ports` | `hub?` | every port, its name, description, state and readings |
 | `get_port` | `hub?`, `port` | one port |
 | `set_port` | `hub?`, `port`, `on` | switches a port |
 | `set_all_ports` | `hub?`, `on` | switches every port on a hub |
 | `rename_port` | `hub?`, `port`, `name` | relabels a port, empty clears it |
+| `describe_port` | `hub?`, `port`, `description` | sets what is plugged in and what it can do, empty clears it |
 | `clear_faults` | `hub?` | clears latched faults |
 | `identify_hub` | `hub?`, `seconds?` | blinks the board LEDs |
 | `set_auto_off` | `hub?`, `enabled` | latch a faulting port off |
@@ -180,7 +206,9 @@ and as `structuredContent`.
 `reset` is deliberately not exposed: rebooting the board drops every output at
 once, which is not something a model should reach for on its own. The server's
 `instructions` also ask the client to confirm before switching ports the user
-did not mention, since every port has something plugged into it.
+did not mention, since every port has something plugged into it, and to read
+the port descriptions to find the right port. A model is told to change a
+description only when the user asks for it, because people rely on them.
 
 Transport notes: the server keeps no session, so nothing needs re-initialising
 after a client restart. `GET /mcp` answers `405`, which the spec allows, as no
@@ -199,7 +227,8 @@ launch it.
 
 ## Command line
 
-Useful when a test rig launches its own instance:
+Useful when a test rig launches its own instance of the desktop app (the
+daemon's options are in [linux.md](linux.md)):
 
 | Switch | Effect |
 | --- | --- |

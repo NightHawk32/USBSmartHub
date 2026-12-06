@@ -31,6 +31,12 @@ public interface IHubAccess
     /// <summary>Sets or, with a null or blank name, clears a channel's label.</summary>
     void RenamePort(string serial, int index, string? name);
 
+    /// <summary>
+    /// Sets or, with a null or blank text, clears what a channel's description
+    /// says about the device plugged into it.
+    /// </summary>
+    void DescribePort(string serial, int index, string? description);
+
     /// <summary>Renames the board itself.</summary>
     void RenameHub(string serial, string? name);
 

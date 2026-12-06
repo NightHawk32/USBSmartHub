@@ -1,12 +1,19 @@
-# Builds the Windows application, packs it with Velopack and publishes it as a
-# GitHub release. Installed copies poll that release feed and update
-# themselves; see docs/releases.md.
+# Builds every application, packs the desktop app with Velopack and publishes
+# everything as one GitHub release. Installed copies poll that release feed and
+# update themselves; see docs/releases.md.
 #
 # Triggered by pushing a version tag:
 #     git tag v1.2.0 && git push origin v1.2.0
 # The tag (without the leading "v") becomes the application version, so it must
 # be a semantic version, and it must be higher than the last release for
 # installed copies to pick it up.
+#
+# What a release holds:
+#   desktop app   Velopack channels win, linux and linux-arm64. Each channel
+#                 has its own feed files, so an installed copy only ever sees
+#                 updates for its own platform.
+#   daemon        usbsmarthubd archives for headless machines, which do not
+#                 update themselves.
 
 name: Release
 
@@ -25,21 +32,17 @@ env:
   # Keep in step with the Velopack package in UsbSmartHub.App.csproj.
   VPK_VERSION: 1.2.161
   APP_PROJECT: software/src/UsbSmartHub.App/UsbSmartHub.App.csproj
+  DAEMON_PROJECT: software/src/UsbSmartHub.Daemon/UsbSmartHub.Daemon.csproj
   PACK_ID: UsbSmartHub
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.0.x
-
       - name: Version from tag
         id: version
-        shell: bash
         run: |
           version="${GITHUB_REF_NAME#v}"
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
@@ -48,34 +51,53 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Publish
+  windows:
+    needs: version
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    defaults:
+      run:
         shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish app
         run: >
           dotnet publish "$APP_PROJECT"
           -c Release -r win-x64 --self-contained
-          -p:Version=${{ steps.version.outputs.version }}
-          -o publish
+          -p:Version=$VERSION -o publish
+
+      - name: Publish daemon
+        run: |
+          dotnet publish "$DAEMON_PROJECT" -c Release -r win-x64 --self-contained \
+            -p:Version=$VERSION -p:DebugType=none -o daemon
+          cp LICENSE daemon/
+          mkdir -p dist
+          7z a "dist/usbsmarthubd-$VERSION-win-x64.zip" ./daemon/*
 
       - name: Install vpk
-        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+        run: dotnet tool install -g vpk --version $VPK_VERSION
 
       # The previous release lets vpk build a delta package, so installed copies
       # download only what changed. There is none before the first release.
       - name: Fetch previous release
-        shell: bash
         run: >
-          vpk download github
+          vpk download github --channel win
           --repoUrl "${{ github.server_url }}/${{ github.repository }}"
           --token "${{ secrets.GITHUB_TOKEN }}"
           -o Releases
           || echo "No previous release, building a full package only"
 
       - name: Pack
-        shell: bash
         run: >
-          vpk pack
+          vpk pack --channel win
           --packId "$PACK_ID"
-          --packVersion "${{ steps.version.outputs.version }}"
+          --packVersion "$VERSION"
           --packDir publish
           --mainExe UsbSmartHub.exe
           --icon software/src/UsbSmartHub.App/Assets/app.ico
@@ -83,17 +105,141 @@ jobs:
           --packAuthors "NightHawk32"
           -o Releases
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: velopack-win
+          path: Releases/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daemon-win-x64
+          path: dist/
+
+  # Built on native runners so the smoke test below runs the real binary for
+  # each architecture.
+  linux:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+            channel: linux
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            channel: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      RID: linux-${{ matrix.arch }}
+      CHANNEL: ${{ matrix.channel }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish daemon
+        run: |
+          dotnet publish "$DAEMON_PROJECT" -c Release -r "$RID" --self-contained \
+            -p:Version=$VERSION -p:DebugType=none -o daemon
+
+      - name: Smoke test daemon
+        run: |
+          ./daemon/usbsmarthubd --version
+          ./daemon/usbsmarthubd --once --simulate --config "$RUNNER_TEMP/settings.json"
+
+      - name: Archive daemon
+        run: |
+          name="usbsmarthubd-$VERSION-$RID"
+          mkdir -p "stage/$name" dist
+          cp daemon/usbsmarthubd LICENSE packaging/linux/* "stage/$name/"
+          chmod +x "stage/$name/usbsmarthubd" "stage/$name/install.sh"
+          tar -C stage -czf "dist/$name.tar.gz" "$name"
+
+      - name: Publish app
+        run: >
+          dotnet publish "$APP_PROJECT"
+          -c Release -r "$RID" --self-contained
+          -p:Version=$VERSION -o publish
+
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version $VPK_VERSION
+
+      - name: Fetch previous release
+        run: >
+          vpk download github --channel "$CHANNEL"
+          --repoUrl "${{ github.server_url }}/${{ github.repository }}"
+          --token "${{ secrets.GITHUB_TOKEN }}"
+          -o Releases
+          || echo "No previous release on $CHANNEL, building a full package only"
+
+      # Velopack names the AppImage after the channel when it is not the
+      # default one, so x64 and arm64 do not collide in the release.
+      - name: Pack
+        run: >
+          vpk pack --channel "$CHANNEL" --runtime "$RID"
+          --packId "$PACK_ID"
+          --packVersion "$VERSION"
+          --packDir publish
+          --mainExe UsbSmartHub
+          --icon software/src/UsbSmartHub.App/Assets/app.png
+          --categories Utility
+          --packTitle "USB Smart Hub"
+          --packAuthors "NightHawk32"
+          -o Releases
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: velopack-${{ matrix.channel }}
+          path: Releases/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daemon-${{ env.RID }}
+          path: dist/
+
+  # One job uploads everything, so a release is never half there: it stays a
+  # draft until every asset is attached.
+  publish:
+    needs: [version, windows, linux]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version $VPK_VERSION
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
       # A tag with a suffix (v1.3.0-rc1) goes up as a pre-release, which
       # installed copies ignore: they follow stable releases only.
-      - name: Upload release
-        shell: bash
+      - name: Upload app channels
         run: |
           pre=""
-          [[ "${{ steps.version.outputs.version }}" == *-* ]] && pre="--pre"
-          vpk upload github \
-            --repoUrl "${{ github.server_url }}/${{ github.repository }}" \
-            --token "${{ secrets.GITHUB_TOKEN }}" \
-            --tag "${{ github.ref_name }}" \
-            --releaseName "USB Smart Hub ${{ steps.version.outputs.version }}" \
-            --publish $pre \
-            -o Releases
+          [[ "$VERSION" == *-* ]] && pre="--pre"
+          for channel in win linux linux-arm64; do
+            vpk upload github --channel "$channel" \
+              --repoUrl "${{ github.server_url }}/${{ github.repository }}" \
+              --token "$GH_TOKEN" \
+              --tag "${{ github.ref_name }}" \
+              --releaseName "USB Smart Hub $VERSION" \
+              --merge $pre \
+              -o "artifacts/velopack-$channel"
+          done
+
+      - name: Upload daemon archives
+        run: gh release upload "${{ github.ref_name }}" artifacts/daemon-*/* --clobber
+
+      - name: Publish release
+        run: gh release edit "${{ github.ref_name }}" --draft=false

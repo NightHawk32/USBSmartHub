@@ -30,7 +30,7 @@ public sealed class SmartHubWatcher : IDisposable
 
     public SmartHubWatcher(TimeSpan? pollInterval = null)
     {
-        var interval = pollInterval ?? TimeSpan.FromSeconds(2);
+        var interval = pollInterval ?? TimeSpan.FromSeconds(1);
         _timer = new Timer(_ => Rescan(), null, TimeSpan.Zero, interval);
     }
 

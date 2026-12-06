@@ -24,6 +24,7 @@
 *.binlog
 /software/**/publish/
 /software/Releases/
+/software/daemon/
 
 # --- Python ---------------------------------------------------------------
 __pycache__/

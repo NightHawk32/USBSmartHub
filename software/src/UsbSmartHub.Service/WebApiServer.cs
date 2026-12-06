@@ -201,6 +201,27 @@ public sealed class WebApiServer : HttpServerBase
             return;
         }
 
+        // /api/hubs/{hub}/ports/{n}/description
+        if (segments.Length == 6 && segments[5].Equals("description", StringComparison.OrdinalIgnoreCase))
+        {
+            if (method == "GET")
+            {
+                WriteJson(context, 200, new Dictionary<string, object?>
+                {
+                    ["serial"] = hub.Serial,
+                    ["number"] = port.Number,
+                    ["name"] = port.Name,
+                    ["description"] = port.Description,
+                });
+                return;
+            }
+
+            RequireMethod(method, "POST", "PUT");
+            Hubs.DescribePort(hub.Serial, port.Index, StringField(request, body, "description"));
+            WritePort(context, Hubs.ResolveHub(hub.Serial), port.Index);
+            return;
+        }
+
         if (segments.Length != 5)
         {
             throw HubRequestException.NotFound($"No route for {request.Url?.AbsolutePath}.");
@@ -215,19 +236,25 @@ public sealed class WebApiServer : HttpServerBase
 
         RequireMethod(method, "POST", "PUT", "PATCH");
 
-        // A name may be set in the same call as the state, which is convenient
-        // when a test rig labels its ports as it claims them.
+        // A name and a description may be set in the same call as the state,
+        // which is convenient when a test rig labels its ports as it claims them.
         var name = StringField(request, body, "name");
         if (name is not null)
         {
             Hubs.RenamePort(hub.Serial, port.Index, name);
         }
 
+        var description = StringField(request, body, "description");
+        if (description is not null)
+        {
+            Hubs.DescribePort(hub.Serial, port.Index, description);
+        }
+
         var on = BoolField(request, body, "on");
-        if (on is null && name is null)
+        if (on is null && name is null && description is null)
         {
             throw HubRequestException.BadRequest(
-                "Send a body such as {\"on\": true}, or a name to set.");
+                "Send a body such as {\"on\": true}, or a name or description to set.");
         }
 
         if (on is null)
@@ -311,6 +338,8 @@ public sealed class WebApiServer : HttpServerBase
             "  GET  /api/hubs/{hub}/ports/{n}",
             "  PUT  /api/hubs/{hub}/ports/{n}            {\"on\": true}",
             "  PUT  /api/hubs/{hub}/ports/{n}/name       {\"name\": \"DUT 3\"}",
+            "  GET  /api/hubs/{hub}/ports/{n}/description",
+            "  PUT  /api/hubs/{hub}/ports/{n}/description {\"description\": \"Pi 5, needs 3 A\"}",
             "  POST /api/hubs/{hub}/all                  {\"on\": false}",
             "  POST /api/hubs/{hub}/clear-faults",
             "  POST /api/hubs/{hub}/identify             {\"seconds\": 3}",

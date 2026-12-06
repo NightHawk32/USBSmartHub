@@ -1,0 +1,351 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- ==================================================================
+         Palette
+
+         A near neutral dark base with a very slight blue cast, three levels of
+         elevation, and one accent. Status colours are reserved for state that
+         actually matters: live output, fault, missing sensor.
+
+         The Fluent theme underneath supplies the control templates (text
+         boxes, list items, scroll bars); everything visible is restyled here.
+         ================================================================== -->
+
+    <Styles.Resources>
+        <Color x:Key="BackgroundColor">#0D1014</Color>
+        <Color x:Key="SurfaceColor">#151A21</Color>
+        <Color x:Key="SurfaceRaisedColor">#1C2229</Color>
+        <Color x:Key="SurfaceHoverColor">#232A33</Color>
+        <Color x:Key="BorderColor">#262E38</Color>
+        <Color x:Key="BorderStrongColor">#39434F</Color>
+
+        <Color x:Key="TextPrimaryColor">#E8ECF1</Color>
+        <Color x:Key="TextSecondaryColor">#98A2B0</Color>
+        <Color x:Key="TextMutedColor">#5F6977</Color>
+
+        <Color x:Key="AccentColor">#4E9BFF</Color>
+        <Color x:Key="AccentHoverColor">#6BADFF</Color>
+
+        <Color x:Key="LiveColor">#3DD68C</Color>
+        <Color x:Key="FaultColor">#F2555F</Color>
+        <Color x:Key="WarnColor">#F5A524</Color>
+
+        <SolidColorBrush x:Key="BackgroundBrush" Color="{StaticResource BackgroundColor}"/>
+        <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}"/>
+        <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="{StaticResource SurfaceRaisedColor}"/>
+        <SolidColorBrush x:Key="SurfaceHoverBrush" Color="{StaticResource SurfaceHoverColor}"/>
+        <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}"/>
+        <SolidColorBrush x:Key="BorderStrongBrush" Color="{StaticResource BorderStrongColor}"/>
+
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}"/>
+
+        <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}"/>
+        <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}"/>
+        <SolidColorBrush x:Key="LiveBrush" Color="{StaticResource LiveColor}"/>
+        <SolidColorBrush x:Key="FaultBrush" Color="{StaticResource FaultColor}"/>
+        <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource WarnColor}"/>
+
+        <!-- Segoe UI on Windows, the bundled Inter everywhere else. -->
+        <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI, fonts:Inter#Inter</FontFamily>
+        <FontFamily x:Key="NumericFont">Segoe UI Variable Display, Segoe UI, fonts:Inter#Inter</FontFamily>
+
+        <!-- Fluent's own text box colours, folded into the palette. -->
+        <SolidColorBrush x:Key="TextControlForeground" Color="{StaticResource TextPrimaryColor}"/>
+        <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="{StaticResource TextPrimaryColor}"/>
+        <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{StaticResource TextPrimaryColor}"/>
+        <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="{StaticResource TextMutedColor}"/>
+        <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="{StaticResource TextMutedColor}"/>
+        <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="{StaticResource TextMutedColor}"/>
+        <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="{StaticResource AccentColor}"/>
+    </Styles.Resources>
+
+    <!-- ==================================================================
+         Typography
+         ================================================================== -->
+
+    <Style Selector="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+    </Style>
+
+    <Style Selector="TextBlock.label">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+    </Style>
+
+    <Style Selector="TextBlock.body">
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+    </Style>
+
+    <!-- Readouts use tabular figures so digits do not jitter as values change.
+         Without this the whole card twitches at 15 Hz. -->
+    <Style Selector="TextBlock.readout">
+        <Setter Property="FontFamily" Value="{StaticResource NumericFont}"/>
+        <Setter Property="FontSize" Value="22"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="FontFeatures" Value="+tnum"/>
+    </Style>
+
+    <Style Selector="TextBlock.unit">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+        <Setter Property="Margin" Value="3,0,0,3"/>
+        <Setter Property="VerticalAlignment" Value="Bottom"/>
+    </Style>
+
+    <!-- Small pill text used for the simulated device badge. -->
+    <Style Selector="TextBlock.badge">
+        <Setter Property="FontSize" Value="9"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
+    </Style>
+
+    <!-- ==================================================================
+         Buttons
+         ================================================================== -->
+
+    <Style Selector="Button.ghost">
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="7"/>
+        <Setter Property="Padding" Value="14,7"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource SurfaceHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.ghost:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
+    </Style>
+    <Style Selector="Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+    </Style>
+    <Style Selector="Button.ghost:disabled">
+        <Setter Property="Opacity" Value="0.4"/>
+    </Style>
+
+    <Style Selector="Button.primary">
+        <Setter Property="Foreground" Value="#0B1017"/>
+        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource AccentHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource AccentHoverBrush}"/>
+        <Setter Property="Foreground" Value="#0B1017"/>
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+    </Style>
+
+    <!-- Caption bar buttons: no border, red hover on close only. -->
+    <Style Selector="Button.caption">
+        <Setter Property="Width" Value="44"/>
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="CornerRadius" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource SurfaceHoverBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource FaultBrush}"/>
+        <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.caption Path">
+        <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}"/>
+        <Setter Property="StrokeThickness" Value="1"/>
+        <Setter Property="Width" Value="10"/>
+        <Setter Property="Height" Value="10"/>
+        <!-- Drawn in a 10 x 10 box as is: scaling to fit would make the flat
+             minimise line, which has no height, vanish. -->
+        <Setter Property="Stretch" Value="None"/>
+    </Style>
+
+    <!-- ==================================================================
+         Toggle switch, used for the per channel output control and, smaller,
+         for the settings rows.
+         ================================================================== -->
+
+    <Style Selector="ToggleButton.switch">
+        <Setter Property="Width" Value="46"/>
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <Border Name="Track" CornerRadius="13"
+                            Background="{StaticResource SurfaceHoverBrush}"
+                            BorderBrush="{StaticResource BorderStrongBrush}"
+                            BorderThickness="1"/>
+                    <Ellipse Name="Knob" Width="18" Height="18"
+                             Fill="{StaticResource TextMutedBrush}"
+                             HorizontalAlignment="Left" VerticalAlignment="Center"
+                             Margin="4,0,0,0">
+                        <Ellipse.Transitions>
+                            <Transitions>
+                                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                            </Transitions>
+                        </Ellipse.Transitions>
+                    </Ellipse>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ToggleButton.switch:checked /template/ Border#Track">
+        <Setter Property="Background" Value="{StaticResource LiveBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource LiveBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.switch:checked /template/ Ellipse#Knob">
+        <Setter Property="Fill" Value="#0B1017"/>
+        <Setter Property="RenderTransform" Value="translateX(20px)"/>
+    </Style>
+    <Style Selector="ToggleButton.switch:pointerover /template/ Border#Track">
+        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.switch:disabled">
+        <Setter Property="Opacity" Value="0.35"/>
+    </Style>
+
+    <Style Selector="ToggleButton.switch.small">
+        <Setter Property="Width" Value="34"/>
+        <Setter Property="Height" Value="19"/>
+    </Style>
+    <Style Selector="ToggleButton.switch.small /template/ Border#Track">
+        <Setter Property="CornerRadius" Value="10"/>
+    </Style>
+    <Style Selector="ToggleButton.switch.small /template/ Ellipse#Knob">
+        <Setter Property="Width" Value="13"/>
+        <Setter Property="Height" Value="13"/>
+        <Setter Property="Margin" Value="3,0,0,0"/>
+    </Style>
+    <Style Selector="ToggleButton.switch.small:checked /template/ Ellipse#Knob">
+        <Setter Property="RenderTransform" Value="translateX(15px)"/>
+    </Style>
+
+    <!-- ==================================================================
+         Inline editable text
+
+         Reads as text until it is hovered or focused, so a card is not covered
+         in input boxes but every name is still one click away from editing.
+         The placeholder is the watermark.
+         ================================================================== -->
+
+    <Style Selector="TextBox.inline">
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}"/>
+        <Setter Property="SelectionBrush" Value="{StaticResource AccentBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="5,3"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="MaxLength" Value="64"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="TextBox.inline /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="TextBox.inline:pointerover /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{StaticResource SurfaceRaisedBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+    </Style>
+    <Style Selector="TextBox.inline:focus /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{StaticResource SurfaceRaisedBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="TextBox.inline /template/ TextBlock#PART_Watermark">
+        <Setter Property="FontWeight" Value="Normal"/>
+    </Style>
+
+    <!-- Same behaviour, sized for the device header. -->
+    <Style Selector="TextBox.inline.title">
+        <Setter Property="FontSize" Value="19"/>
+    </Style>
+
+    <!-- The port description: quieter, wrapping, a short paragraph at most. -->
+    <Style Selector="TextBox.inline.description">
+        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="MaxLength" Value="500"/>
+        <Setter Property="VerticalContentAlignment" Value="Top"/>
+    </Style>
+
+    <!-- ==================================================================
+         Device list
+         ================================================================== -->
+
+    <Style Selector="ListBox.devices">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+    </Style>
+    <Style Selector="ListBox.devices ListBoxItem">
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Margin" Value="0,0,0,6"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="CornerRadius" Value="9"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="ListBox.devices ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="CornerRadius" Value="9"/>
+    </Style>
+    <Style Selector="ListBox.devices ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
+    </Style>
+    <Style Selector="ListBox.devices ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource SurfaceRaisedBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}"/>
+    </Style>
+    <Style Selector="ListBox.devices ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource SurfaceRaisedBrush}"/>
+    </Style>
+
+    <!-- ==================================================================
+         Tool tips
+         ================================================================== -->
+
+    <Style Selector="ToolTip">
+        <Setter Property="Background" Value="{StaticResource SurfaceRaisedBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Padding" Value="9,6"/>
+        <Setter Property="MaxWidth" Value="360"/>
+    </Style>
+
+</Styles>

@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows.Threading;
+using Avalonia.Threading;
 using UsbSmartHub.App.ViewModels;
+using UsbSmartHub.Core;
 using UsbSmartHub.Service;
 
 namespace UsbSmartHub.App.Services;
@@ -41,6 +42,9 @@ internal sealed class HubAccessAdapter : IHubAccess
     public void RenamePort(string serial, int index, string? name) =>
         OnUi(hub => hub.Channels[index].Name = name ?? string.Empty, serial, index);
 
+    public void DescribePort(string serial, int index, string? description) =>
+        OnUi(hub => hub.Channels[index].Description = description ?? string.Empty, serial, index);
+
     public void RenameHub(string serial, string? name) =>
         OnUi(hub => hub.DisplayName = name ?? string.Empty, serial);
 
@@ -74,13 +78,14 @@ internal sealed class HubAccessAdapter : IHubAccess
     private static PortSnapshot Snapshot(ChannelViewModel channel) => new(
         Index: channel.Index,
         Number: channel.Index + 1,
-        Name: string.IsNullOrWhiteSpace(channel.Name) ? null : channel.Name,
+        Name: string.IsNullOrWhiteSpace(channel.Name) ? null : channel.Name.Trim(),
         DisplayName: channel.DisplayName,
+        Description: string.IsNullOrWhiteSpace(channel.Description) ? null : channel.Description.Trim(),
         On: channel.IsOn,
         Faulted: channel.IsFaulted,
         PowerGood: channel.IsPowerGood,
         SensorOnline: channel.IsSensorOnline,
-        State: StateName(channel.State),
+        State: channel.State.ApiName(),
 
         // The readings come from integer millivolt, hundred microamp and
         // milliwatt counts, so rounding here only removes the noise that
@@ -89,22 +94,13 @@ internal sealed class HubAccessAdapter : IHubAccess
         Amps: Math.Round(channel.Amps, 5),
         Watts: Math.Round(channel.Watts, 4));
 
-    private static string StateName(ChannelState state) => state switch
-    {
-        ChannelState.On => "on",
-        ChannelState.CurrentLimit => "currentLimit",
-        ChannelState.Fault => "fault",
-        ChannelState.SensorMissing => "sensorMissing",
-        _ => "off",
-    };
-
     // ------------------------------------------------------------------
     // Dispatcher marshalling
     // ------------------------------------------------------------------
 
     private T OnUi<T>(Func<T> work)
     {
-        if (_dispatcher.HasShutdownStarted || _dispatcher.HasShutdownFinished)
+        if (App.IsShuttingDown)
         {
             throw new HubRequestException(503, "The application is shutting down.");
         }

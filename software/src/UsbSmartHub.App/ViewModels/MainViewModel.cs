@@ -2,7 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Windows.Threading;
+using System.Threading.Tasks;
+using Avalonia.Threading;
 using UsbSmartHub.App.Services;
 using UsbSmartHub.Core;
 using UsbSmartHub.Service;
@@ -22,12 +23,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private HubViewModel? _selectedHub;
     private bool _disposed;
 
-    public MainViewModel(Dispatcher dispatcher, SettingsStore settings,
+    public MainViewModel(SettingsStore settings,
                          int simulatedHubs = 0, int simulatedChannels = Protocol.MaxChannels,
-                         CommandLineOptions? options = null)
+                         CommandLineOptions? options = null,
+                         Func<string, Task>? copyToClipboard = null)
     {
+        var dispatcher = Dispatcher.UIThread;
         _dispatcher = dispatcher;
         _settings = settings;
+        _settings.HubsChanged += OnSettingsChangedElsewhere;
         _simulatedChannels = simulatedChannels;
 
         _watcher = new SmartHubWatcher();
@@ -61,14 +65,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         WebApi = new IntegrationViewModel(
             "Web API", "REST for test scripts", string.Empty,
             new WebApiServer(access), settings.Settings.WebApi, WebApiServer.DefaultPort,
-            settings, dispatcher, options?.WebApiEnabled, options?.WebApiPort);
+            settings, dispatcher, copyToClipboard, options?.WebApiEnabled, options?.WebApiPort);
 
         Mcp = new IntegrationViewModel(
             "MCP server", "Tools for AI clients", "/mcp",
             new McpServer(access), settings.Settings.Mcp, McpServer.DefaultPort,
-            settings, dispatcher, options?.McpEnabled, options?.McpPort);
+            settings, dispatcher, copyToClipboard, options?.McpEnabled, options?.McpPort);
 
         Updates = new UpdateViewModel(settings, dispatcher);
+
+        RelayCommand.RequeryAll();
     }
 
     /// <summary>The installed version and the GitHub release check.</summary>
@@ -196,12 +202,33 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         });
     }
 
+    /// <summary>
+    /// Another program, typically the Python client, changed names or
+    /// descriptions in the shared settings file.
+    /// </summary>
+    private void OnSettingsChangedElsewhere(object? sender, EventArgs e)
+    {
+        _dispatcher.Post(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            foreach (var hub in Hubs)
+            {
+                hub.ReloadSaved();
+            }
+        });
+    }
+
     private void RaiseSetChanged()
     {
         OnPropertyChanged(nameof(HasAnyHub));
         OnPropertyChanged(nameof(StatusLine));
         OnPropertyChanged(nameof(SimulationEnabled));
         OnPropertyChanged(nameof(SimulatedHubCount));
+        RelayCommand.RequeryAll();
     }
 
     public void Dispose()
@@ -212,6 +239,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        _settings.HubsChanged -= OnSettingsChangedElsewhere;
 
         // Stop answering requests before the hubs go away, so an in flight call
         // cannot reach a half disposed view model.

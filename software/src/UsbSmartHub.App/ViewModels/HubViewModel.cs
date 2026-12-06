@@ -1,8 +1,9 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Windows.Threading;
+using Avalonia.Threading;
 using UsbSmartHub.Core;
+using UsbSmartHub.Service;
 
 namespace UsbSmartHub.App.ViewModels;
 
@@ -44,11 +45,8 @@ public sealed class HubViewModel : ObservableObject, IDisposable
 
         _hub.StatusChanged += OnStatusChanged;
 
-        _timer = new DispatcherTimer(DispatcherPriority.Render, dispatcher)
-        {
-            Interval = TimeSpan.FromMilliseconds(1000.0 / UiRefreshHz),
-        };
-        _timer.Tick += (_, _) => Flush();
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(1000.0 / UiRefreshHz),
+                                     DispatcherPriority.Render, (_, _) => Flush());
         _timer.Start();
 
         if (_hub.LastStatus is { } initial)
@@ -90,7 +88,8 @@ public sealed class HubViewModel : ObservableObject, IDisposable
         {
             var index = Channels.Count;
             Channels.Add(new ChannelViewModel(this, index,
-                InitialChannelName(_hub, _settings, index)));
+                InitialChannelName(_hub, _settings, index),
+                _settings.Settings.GetChannelDescription(_hub.SerialNumber, index)));
         }
 
         OnPropertyChanged(nameof(ChannelCount));
@@ -124,18 +123,42 @@ public sealed class HubViewModel : ObservableObject, IDisposable
         }
         set
         {
-            var trimmed = value?.Trim() ?? string.Empty;
-            var hubSettings = _settings.Settings.ForHub(_hub.SerialNumber);
-
-            // Storing the device's own name would freeze it, so an empty or
-            // unchanged entry clears the override instead.
-            hubSettings.Name = string.IsNullOrWhiteSpace(trimmed) || trimmed == _hub.ProductName
-                ? null
-                : trimmed;
-
-            _settings.SaveDeferred();
+            SaveName(value);
+            _editableName = null;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(EditableName));
         }
+    }
+
+    private string? _editableName;
+
+    /// <summary>
+    /// The name as it stands in the header's text box, untrimmed, so typing a
+    /// space between two words is not undone by the save that follows it.
+    /// </summary>
+    public string EditableName
+    {
+        get => _editableName ??= DisplayName;
+        set
+        {
+            if (SetProperty(ref _editableName, value ?? string.Empty))
+            {
+                SaveName(value);
+                OnPropertyChanged(nameof(DisplayName));
+            }
+        }
+    }
+
+    private void SaveName(string? value)
+    {
+        var trimmed = AppSettings.Normalise(value, AppSettings.MaxNameLength);
+        var hubSettings = _settings.Settings.ForHub(_hub.SerialNumber);
+
+        // Storing the device's own name would freeze it, so an empty or
+        // unchanged entry clears the override instead.
+        hubSettings.Name = trimmed is null || trimmed == _hub.ProductName ? null : trimmed;
+
+        _settings.SaveDeferred();
     }
 
     public string ProductName => _hub.ProductName;
@@ -224,6 +247,30 @@ public sealed class HubViewModel : ObservableObject, IDisposable
     {
         _settings.Settings.SetChannelLabel(_hub.SerialNumber, index, name);
         _settings.SaveDeferred();
+    }
+
+    internal void OnChannelDescriptionChanged(int index, string description)
+    {
+        _settings.Settings.SetChannelDescription(_hub.SerialNumber, index, description);
+        _settings.SaveDeferred();
+    }
+
+    /// <summary>
+    /// Re-reads names and descriptions after another program changed the
+    /// settings file. Called on the UI thread.
+    /// </summary>
+    internal void ReloadSaved()
+    {
+        foreach (var channel in Channels)
+        {
+            channel.ApplySaved(
+                InitialChannelName(_hub, _settings, channel.Index),
+                _settings.Settings.GetChannelDescription(_hub.SerialNumber, channel.Index));
+        }
+
+        _editableName = null;
+        OnPropertyChanged(nameof(DisplayName));
+        OnPropertyChanged(nameof(EditableName));
     }
 
     private void OnStatusChanged(object? sender, StatusReport status)

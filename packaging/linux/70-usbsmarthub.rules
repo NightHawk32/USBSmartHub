@@ -1,0 +1,9 @@
+# USB Smart Hub: let the logged in user and the plugdev group open the hub's
+# HID interface, so the desktop app, usbsmarthubd and the Python client run
+# without root.
+#
+#   sudo cp 70-usbsmarthub.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#
+# then unplug and replug the hub. VID/PID as in firmware/include/hub_protocol.h.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="5b01", MODE="0660", GROUP="plugdev", TAG+="uaccess"

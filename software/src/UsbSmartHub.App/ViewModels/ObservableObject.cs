@@ -27,9 +27,19 @@ public abstract class ObservableObject : INotifyPropertyChanged
     }
 }
 
-/// <summary>A command backed by a delegate.</summary>
+/// <summary>
+/// A command backed by a delegate.
+///
+/// WPF re-asked every command whether it could run after any input; Avalonia
+/// does not, so a view model whose state feeds a CanExecute calls
+/// <see cref="RequeryAll"/> when that state changes. Only commands with a
+/// predicate are tracked, weakly, so the list stays short and never keeps a
+/// view model alive.
+/// </summary>
 public sealed class RelayCommand : ICommand
 {
+    private static readonly List<System.WeakReference<RelayCommand>> Conditional = [];
+
     private readonly System.Action<object?> _execute;
     private readonly System.Predicate<object?>? _canExecute;
 
@@ -37,6 +47,15 @@ public sealed class RelayCommand : ICommand
     {
         _execute = execute;
         _canExecute = canExecute;
+
+        if (canExecute is not null)
+        {
+            lock (Conditional)
+            {
+                Conditional.RemoveAll(r => !r.TryGetTarget(out _));
+                Conditional.Add(new System.WeakReference<RelayCommand>(this));
+            }
+        }
     }
 
     public RelayCommand(System.Action execute)
@@ -44,10 +63,27 @@ public sealed class RelayCommand : ICommand
     {
     }
 
-    public event System.EventHandler? CanExecuteChanged
+    public event System.EventHandler? CanExecuteChanged;
+
+    /// <summary>Re-evaluates every conditional command. Call on the UI thread.</summary>
+    public static void RequeryAll()
     {
-        add => CommandManager.RequerySuggested += value;
-        remove => CommandManager.RequerySuggested -= value;
+        List<RelayCommand> live = [];
+        lock (Conditional)
+        {
+            foreach (var reference in Conditional)
+            {
+                if (reference.TryGetTarget(out var command))
+                {
+                    live.Add(command);
+                }
+            }
+        }
+
+        foreach (var command in live)
+        {
+            command.CanExecuteChanged?.Invoke(command, System.EventArgs.Empty);
+        }
     }
 
     public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;

@@ -7,8 +7,21 @@
         print(hub.read_status())
 """
 
+from .config import (
+    MAX_DESCRIPTION_LENGTH,
+    MAX_NAME_LENGTH,
+    ConfigError,
+    Settings,
+    config_path,
+    get_hub_name,
+    get_port_description,
+    get_port_name,
+    set_hub_name,
+    set_port_description,
+    set_port_name,
+)
 from .hid_transport import HidDeviceInfo, HidError, backend_name
-from .hub import SmartHub, find_hubs
+from .hub import SmartHub, find_hub, find_hubs
 from .protocol import (
     MAX_CHANNELS,
     PROTO_VERSION,
@@ -22,16 +35,28 @@ from .protocol import (
 __all__ = [
     "ChannelMeasurement",
     "Command",
+    "ConfigError",
     "Flags",
     "HidDeviceInfo",
     "HidError",
     "InfoReport",
     "MAX_CHANNELS",
+    "MAX_DESCRIPTION_LENGTH",
+    "MAX_NAME_LENGTH",
     "PROTO_VERSION",
+    "Settings",
     "SmartHub",
     "StatusReport",
     "backend_name",
+    "config_path",
+    "find_hub",
     "find_hubs",
+    "get_hub_name",
+    "get_port_description",
+    "get_port_name",
+    "set_hub_name",
+    "set_port_description",
+    "set_port_name",
 ]
 
 __version__ = "1.0.0"

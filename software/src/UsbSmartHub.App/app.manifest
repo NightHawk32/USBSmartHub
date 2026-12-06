@@ -23,10 +23,8 @@
 
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
-      <!-- DPI awareness is not declared here on purpose. .NET WPF apps are
-           per monitor v2 aware by default, and the Windows Forms analyzer
-           rejects manifest DPI settings once UseWindowsForms is on; the
-           ApplicationHighDpiMode project property covers the tray icon. -->
+      <!-- DPI awareness is not declared here: Avalonia opts the process
+           into per monitor v2 awareness itself at startup. -->
       <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
     </windowsSettings>
   </application>

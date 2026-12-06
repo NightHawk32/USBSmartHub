@@ -18,10 +18,11 @@ namespace UsbSmartHub.Service;
 /// because this solution carries no NuGet dependencies, and because the whole
 /// job is a handful of routes served to one machine.
 ///
-/// Both bind the loopback interface only. That is not just caution: any other
-/// prefix needs an http.sys URL reservation, so binding wider would mean the
-/// app either runs elevated or fails to start, and an unauthenticated API that
-/// switches power rails has no business on a shared network.
+/// Both bind the loopback interface unless told otherwise. That is not just
+/// caution: on Windows any other prefix needs an http.sys URL reservation, and
+/// an unauthenticated API that switches power rails has no business on a
+/// shared network. The headless daemon can set <see cref="BindHost"/> for a
+/// test rig whose controller sits on another machine.
 /// </summary>
 public abstract class HttpServerBase : IDisposable
 {
@@ -86,7 +87,19 @@ public abstract class HttpServerBase : IDisposable
     /// <summary>Why the last <see cref="Start"/> failed, or null after a good start.</summary>
     public string? LastError { get; private set; }
 
-    public string BaseUrl => "http://127.0.0.1:" + Port.ToString(CultureInfo.InvariantCulture);
+    /// <summary>
+    /// Null or empty for loopback only; otherwise the address or host name to
+    /// listen on, with "0.0.0.0", "*" and "+" meaning every interface. Takes
+    /// effect at the next <see cref="Start"/>.
+    /// </summary>
+    public string? BindHost { get; set; }
+
+    private bool BindsLoopbackOnly => string.IsNullOrWhiteSpace(BindHost)
+        || BindHost is "127.0.0.1" or "localhost";
+
+    public string BaseUrl => "http://"
+        + (BindsLoopbackOnly || BindHost is "0.0.0.0" or "*" or "+" ? "127.0.0.1" : BindHost)
+        + ":" + Port.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Binds the loopback interface and begins serving. Returns false and sets
@@ -128,10 +141,18 @@ public abstract class HttpServerBase : IDisposable
 
         var listener = new HttpListener();
 
-        // Two prefixes for one socket: the literal address and the name,
-        // because http.sys matches on the Host header the client sent.
-        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        listener.Prefixes.Add($"http://localhost:{port}/");
+        if (BindsLoopbackOnly)
+        {
+            // Two prefixes for one socket: the literal address and the name,
+            // because http.sys matches on the Host header the client sent.
+            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            listener.Prefixes.Add($"http://localhost:{port}/");
+        }
+        else
+        {
+            var host = BindHost is "0.0.0.0" or "*" ? "+" : BindHost;
+            listener.Prefixes.Add($"http://{host}:{port}/");
+        }
 
         try
         {

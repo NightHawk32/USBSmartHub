@@ -10,8 +10,10 @@
 #
 # Build:
 #     make firmware             build firmware/build/usbSmartHub.elf/.hex/.bin
-#     make software             build the WPF application (needs the dotnet SDK)
+#     make software             build the desktop app and daemon (needs the dotnet SDK)
 #     make installer            pack a Setup.exe locally, VERSION=1.2.3 to name it
+#     make appimage             pack a Linux AppImage, RID=linux-arm64 for ARM
+#     make daemon               publish usbsmarthubd, RID=linux-x64 by default
 #     make pytest               run the python client's protocol self test
 #     make check_netlist        verify firmware/src/board.c against the netlist
 #     make all                  firmware and software
@@ -222,7 +224,7 @@ software:
 software_clean:
 	-@dotnet clean "$(SOFTWARE_DIR)/UsbSmartHub.sln" -c Release
 	@rm -rf "$(SOFTWARE_DIR)"/src/*/bin "$(SOFTWARE_DIR)"/src/*/obj
-	@rm -rf "$(SOFTWARE_DIR)/publish" "$(SOFTWARE_DIR)/Releases"
+	@rm -rf "$(SOFTWARE_DIR)/publish" "$(SOFTWARE_DIR)/Releases" "$(SOFTWARE_DIR)/daemon"
 
 # ---------------------------------------------------------------------------
 # Windows installer. The same steps .github/workflows/release.yml runs on a
@@ -256,6 +258,34 @@ installer: vpk_install
 	    -o "$(SOFTWARE_DIR)/Releases"
 	@echo "==> $(SOFTWARE_DIR)/Releases/UsbSmartHub-win-Setup.exe"
 
+# The Linux desktop app as an AppImage. vpk cross-packs, so this also works
+# from Windows. linux-x64 goes on channel "linux", anything else on
+# "linux-<arch>", matching the release workflow.
+RID ?= linux-x64
+LINUX_CHANNEL = $(if $(filter linux-x64,$(RID)),linux,$(RID))
+
+.PHONY: appimage
+appimage: vpk_install
+	@rm -rf "$(SOFTWARE_DIR)/publish"
+	dotnet publish "$(SOFTWARE_DIR)/src/UsbSmartHub.App/UsbSmartHub.App.csproj" \
+	    -c Release -r $(RID) --self-contained -p:Version=$(VERSION) \
+	    -o "$(SOFTWARE_DIR)/publish"
+	$(VPK) "[linux]" pack --runtime $(RID) --channel $(LINUX_CHANNEL) \
+	    --packId UsbSmartHub --packVersion $(VERSION) \
+	    --packDir "$(SOFTWARE_DIR)/publish" --mainExe UsbSmartHub \
+	    --icon "$(SOFTWARE_DIR)/src/UsbSmartHub.App/Assets/app.png" \
+	    --categories Utility --packTitle "USB Smart Hub" --packAuthors "NightHawk32" \
+	    -o "$(SOFTWARE_DIR)/Releases"
+
+# ---------------------------------------------------------------------------
+# Headless daemon: one self-contained executable in software/daemon/<RID>.
+# ---------------------------------------------------------------------------
+.PHONY: daemon
+daemon:
+	dotnet publish "$(SOFTWARE_DIR)/src/UsbSmartHub.Daemon/UsbSmartHub.Daemon.csproj" \
+	    -c Release -r $(RID) --self-contained -p:Version=$(VERSION) -p:DebugType=none \
+	    -o "$(SOFTWARE_DIR)/daemon/$(RID)"
+
 # ---------------------------------------------------------------------------
 # Python client
 # ---------------------------------------------------------------------------
@@ -276,4 +306,4 @@ clean: firmware_clean software_clean
 
 .PHONY: help
 help:
-	@sed -n '2,18p' "$(ROOT_DIR)/Makefile" | sed -e 's/^#//' -e 's/^ //'
+	@sed -n '2,20p' "$(ROOT_DIR)/Makefile" | sed -e 's/^#//' -e 's/^ //'

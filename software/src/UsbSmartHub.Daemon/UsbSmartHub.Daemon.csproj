@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>UsbSmartHub.Daemon</RootNamespace>
+    <AssemblyName>usbsmarthubd</AssemblyName>
+    <Description>Headless USB Smart Hub service: the Web API and MCP endpoint without a desktop.</Description>
+    <!-- Headless boxes (runners, containers, a Raspberry Pi in a rack) often
+         have no ICU; nothing here formats text for a locale anyway. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- One file to copy onto a test rig. -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UsbSmartHub.Core\UsbSmartHub.Core.csproj" />
+    <ProjectReference Include="..\UsbSmartHub.Service\UsbSmartHub.Service.csproj" />
+  </ItemGroup>
+</Project>

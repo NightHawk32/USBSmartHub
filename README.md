@@ -1,7 +1,8 @@
 # USB Smart Hub
 
-An eight channel switched 5 V distribution board, its STM32 firmware, a Windows
-desktop application and a Python console client to drive it.
+An eight channel switched 5 V distribution board, its STM32 firmware, a desktop
+application for Windows and Linux, a headless Linux daemon for test rigs and CI
+runners, and a Python console client to drive it.
 
 Each channel has its own load switch and its own current monitor, so every port
 can be switched independently and its voltage, current and power read back
@@ -35,10 +36,11 @@ than on the bench.
 
 ```
 firmware/     STM32F405 firmware, GNU make + arm-none-eabi
-software/     Visual Studio solution: WPF app and its transport library
+software/     .NET solution: Avalonia desktop app, headless daemon, shared libraries
 python/       console client and library for the same HID interface
+packaging/    Linux udev rule, systemd unit and install script for the daemon
 hardware/     the netlist this design was derived from
-docs/         hardware reference, wire protocol, the local APIs and releases
+docs/         hardware reference, wire protocol, the local APIs, Linux and releases
 scripts/      build helpers
 .vscode/      build tasks and J-Link debug targets
 ```
@@ -65,7 +67,7 @@ Requirements: `make`, `curl`, `python3`, and the .NET SDK for the application.
 
 ```sh
 make firmware      # -> firmware/build/usbSmartHub.elf, .hex, .bin
-make software      # -> the WPF application
+make software      # -> the desktop application and the daemon
 make pytest        # -> checks the python client's protocol parsers
 make all           # firmware and software
 ```
@@ -94,16 +96,20 @@ Earlier boards routed SWO to PA15 where nothing could drive it.
 
 ## The desktop application
 
-`software/UsbSmartHub.sln` opens in Visual Studio 2022 or later, and builds with
-`dotnet build` on the command line. It targets .NET 8. The HID transport is
-written directly against the Win32 HID API; the only NuGet package is Velopack,
-which installs and updates the app.
+`software/UsbSmartHub.sln` opens in Visual Studio 2022 or later or Rider, and
+builds with `dotnet build` on the command line. It targets .NET 8. The UI is
+[Avalonia](https://avaloniaui.net), so the same app runs on Windows and Linux.
+The HID transport is written directly against the Win32 HID API and Linux
+`hidraw`; the only NuGet packages are Avalonia and Velopack, which installs and
+updates the app.
 
 ### Installing and updating
 
-Download `UsbSmartHub-win-Setup.exe` from the
+On Windows, download `UsbSmartHub-win-Setup.exe` from the
 [latest release](https://github.com/NightHawk32/USBSmartHub/releases/latest).
-It installs for the current user with no administrator rights. An installed copy
+It installs for the current user with no administrator rights. On Linux,
+download the AppImage for x64 or ARM64; [docs/linux.md](docs/linux.md) covers
+that and the udev rule the hub needs. An installed copy
 checks GitHub for new releases, downloads them in the background, and offers a
 restart, or installs the update the next time it exits. To publish a release,
 push a version tag (`git tag v1.2.0 && git push origin v1.2.0`).
@@ -112,8 +118,9 @@ push a version tag (`git tag v1.2.0 && git push origin v1.2.0`).
 | Project | What it is |
 | --- | --- |
 | `UsbSmartHub.Core` | protocol, HID transport, device discovery, the simulator |
-| `UsbSmartHub.Service` | the local web API and the MCP server |
-| `UsbSmartHub.App` | the WPF user interface |
+| `UsbSmartHub.Service` | the local web API, the MCP server and the shared settings |
+| `UsbSmartHub.App` | the Avalonia user interface, Windows and Linux |
+| `UsbSmartHub.Daemon` | `usbsmarthubd`, the same servers with no UI |
 
 What it does:
 
@@ -129,8 +136,11 @@ What it does:
 - **Shows the switch's own status**: `LIMIT` while a channel is pulling its
   FAULT pin low, `FAULT` once that has latched, and `NO SENSOR` when a current
   monitor is not answering.
-- **Names ports.** Every channel and every hub can be given a label, saved per
-  serial number so it follows the board to a different USB port.
+- **Names and describes ports.** Every channel and every hub can be given a
+  label, and every channel a short description of what is plugged in and what
+  it can do ("Raspberry Pi 5, boots from SSD, needs 3 A"). AI agents read the
+  descriptions over MCP to pick the right port. Both are saved per serial
+  number, so they follow the board to a different USB port.
 - **Serves a web API and an MCP server**, both on by default, so test scripts
   and AI tools can read the ports and switch them. See below.
 - **Simulates hardware.** See below.
@@ -204,14 +214,27 @@ The MCP server speaks Streamable HTTP, so a client is pointed straight at it:
 claude mcp add --transport http usb-smart-hub http://127.0.0.1:8766/mcp
 ```
 
-It offers nine tools, covering what the UI can do to a hub: read the ports and
-their names, switch them, rename them, clear faults and identify a board.
+It offers ten tools, covering what the UI can do to a hub: read the ports with
+their names and descriptions, switch them, rename and describe them, clear
+faults and identify a board.
+
+### Headless: usbsmarthubd
+
+For machines with no desktop, such as a hardware-in-the-loop rig, a self-hosted
+CI runner or a Raspberry Pi, `usbsmarthubd` serves the same web API and MCP
+server with no UI. It is one self-contained executable for Linux x64 and
+ARM64, and Windows, and comes with a udev rule and a systemd unit.
+[docs/linux.md](docs/linux.md) has the details.
 
 `docs/integrations.md` has the routes, the tools and the reasoning.
 
 ### Settings
 
-Written to `%APPDATA%\usbSmartHub\settings.json`:
+Written to `%APPDATA%\usbSmartHub\settings.json` on Windows and
+`~/.config/usbSmartHub/settings.json` on Linux (or `$XDG_CONFIG_HOME`). The
+`USBSMARTHUB_CONFIG` environment variable points every program at another
+file. The desktop app, the daemon and the Python client share it, and pick up
+each other's changes while running:
 
 ```json
 {
@@ -224,7 +247,8 @@ Written to `%APPDATA%\usbSmartHub\settings.json`:
   "Hubs": {
     "2F0031000E51383438353334": {
       "Name": "Bench hub A",
-      "ChannelLabels": { "0": "Raspberry Pi 5", "1": "Pixel 8 charger" }
+      "ChannelLabels": { "0": "Raspberry Pi 5", "1": "Pixel 8 charger" },
+      "ChannelDescriptions": { "0": "Test target, boots from SSD, needs up to 3 A" }
     }
   }
 }
@@ -259,7 +283,7 @@ S 0x84 0x20 Sr 0x85 <read 48 bytes> P
 
 R7 and R9 pull that bus up on the board, so a master needs none of its own.
 
-**Over HTTP**, while the desktop application is running, at
+**Over HTTP**, while the desktop application or the daemon is running, at
 `http://127.0.0.1:8765`. See `docs/integrations.md`.
 
 **From Python**, see below.
@@ -268,7 +292,9 @@ R7 and R9 pull that bus up on the board, so a master needs none of its own.
 
 `python/` holds a console application and a library for the same HID interface.
 On Windows it needs nothing installed: the transport falls back to a built-in
-ctypes binding over `hid.dll`. On Linux and macOS, `pip install hidapi`.
+ctypes binding over `hid.dll`. On Linux it talks to `hidraw` directly, given
+the udev rule from [docs/linux.md](docs/linux.md); `hidapi` is used instead
+when installed. On macOS, `pip install hidapi`.
 
 ```sh
 cd python
@@ -277,6 +303,8 @@ python -m usbsmarthub info          # firmware, channel count, shunt, unique ID
 python -m usbsmarthub monitor       # live table
 python -m usbsmarthub on 3          # channel 3 on, 1 based as silkscreened
 python -m usbsmarthub mask 0x0F     # channels 1..4 on, rest off
+python -m usbsmarthub ports         # names and descriptions
+python -m usbsmarthub describe 3 "Pi 5 test target, needs 3 A"
 python -m usbsmarthub selftest      # check the parsers, no hardware needed
 ```
 

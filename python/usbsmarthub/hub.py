@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from . import config as cfg
 from . import protocol as proto
 from .hid_transport import HidDeviceInfo, HidError, enumerate_devices, open_device
 
@@ -16,6 +17,32 @@ def find_hubs() -> list[HidDeviceInfo]:
         usage_page=proto.HID_USAGE_PAGE,
         usage=proto.HID_USAGE,
     )
+
+
+def find_hub(serial: Optional[str] = None) -> HidDeviceInfo:
+    """The first attached hub, or the one whose serial matches, without opening it.
+
+    The serial may be given in full or as a unique suffix, which is what the
+    tables in this tool print. Enumeration does not claim the device, so this
+    works while another program has it open.
+    """
+    hubs = find_hubs()
+    if not hubs:
+        raise HidError("no USB Smart Hub found")
+
+    if serial is None:
+        return hubs[0]
+
+    wanted = serial.upper()
+    matches = [h for h in hubs
+               if h.serial_number and h.serial_number.upper().endswith(wanted)]
+    if not matches:
+        known = ", ".join(h.serial_number or "?" for h in hubs)
+        raise HidError(f"no hub matching serial '{serial}'. Found: {known}")
+    if len(matches) > 1:
+        raise HidError(f"serial '{serial}' matches {len(matches)} hubs, be more specific")
+
+    return matches[0]
 
 
 class SmartHub:
@@ -31,37 +58,26 @@ class SmartHub:
             print(hub.read_status())
     """
 
-    def __init__(self, info: HidDeviceInfo):
+    def __init__(self, info: HidDeviceInfo, config_path: Optional[str] = None):
         self.info = info
+        #: Settings file for port names and descriptions; None means the
+        #: shared default, see :func:`usbsmarthub.config.config_path`.
+        self.config_path = config_path
         self._dev = open_device(info)
         self._cached_info: Optional[proto.InfoReport] = None
 
     # -- lifecycle ---------------------------------------------------------
 
     @classmethod
-    def open(cls, serial: Optional[str] = None) -> "SmartHub":
+    def open(cls, serial: Optional[str] = None,
+             config_path: Optional[str] = None) -> "SmartHub":
         """Open the first hub, or the one whose serial number matches.
 
         The serial may be given in full or as a unique suffix, which is what
-        the tables in this tool print.
+        the tables in this tool print. ``config_path`` overrides where port
+        names and descriptions are read from.
         """
-        hubs = find_hubs()
-        if not hubs:
-            raise HidError("no USB Smart Hub found")
-
-        if serial is None:
-            return cls(hubs[0])
-
-        wanted = serial.upper()
-        matches = [h for h in hubs
-                   if h.serial_number and h.serial_number.upper().endswith(wanted)]
-        if not matches:
-            known = ", ".join(h.serial_number or "?" for h in hubs)
-            raise HidError(f"no hub matching serial '{serial}'. Found: {known}")
-        if len(matches) > 1:
-            raise HidError(f"serial '{serial}' matches {len(matches)} hubs, be more specific")
-
-        return cls(matches[0])
+        return cls(find_hub(serial), config_path)
 
     def close(self) -> None:
         self._dev.close()
@@ -88,6 +104,35 @@ class SmartHub:
             raw = self._dev.get_feature(proto.REPORT_ID_INFO, proto.REPORT_TOTAL_SIZE)
             self._cached_info = proto.InfoReport.parse(raw[1:])
         return self._cached_info
+
+    # -- names and descriptions ---------------------------------------------
+    #
+    # These live in the settings file shared with the desktop app, not on the
+    # board, so they follow the hub's serial number. Channels are 0 based, like
+    # set_channel(); the CLI adds one, as it does everywhere.
+
+    def settings(self) -> cfg.Settings:
+        """A fresh snapshot of the shared settings file."""
+        return cfg.Settings.load(self.config_path)
+
+    def hub_name(self) -> Optional[str]:
+        return self.settings().hub_name(self.serial_number)
+
+    def port_name(self, channel: int) -> Optional[str]:
+        """Short name of a channel, index 0 based, or None when unset."""
+        return self.settings().port_name(self.serial_number, channel)
+
+    def port_description(self, channel: int) -> Optional[str]:
+        """What is plugged into a channel and what it needs, index 0 based."""
+        return self.settings().port_description(self.serial_number, channel)
+
+    def set_port_name(self, channel: int, text: Optional[str]) -> Optional[str]:
+        """Store a channel name, index 0 based; blank or None removes it."""
+        return cfg.set_port_name(self.serial_number, channel, text, self.config_path)
+
+    def set_port_description(self, channel: int, text: Optional[str]) -> Optional[str]:
+        """Store a channel description, index 0 based; blank or None removes it."""
+        return cfg.set_port_description(self.serial_number, channel, text, self.config_path)
 
     # -- status ------------------------------------------------------------
 

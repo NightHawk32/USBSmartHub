@@ -1,0 +1,460 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:conv="clr-namespace:UsbSmartHub.App.Converters"
+        x:Class="UsbSmartHub.App.MainWindow"
+        Title="USB Smart Hub"
+        Width="1180" Height="780"
+        MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BackgroundBrush}"
+        FontFamily="{StaticResource UiFont}">
+
+    <Window.Resources>
+        <conv:ChannelStateToBrushConverter x:Key="StateBrush"/>
+        <conv:WidthToColumnsConverter x:Key="WidthToColumns"/>
+        <conv:FractionToScaleConverter x:Key="FractionScale"/>
+    </Window.Resources>
+
+    <Window.Styles>
+        <!-- One line status text under a server or the updater: muted when
+             idle, green when it is doing its job, red when it cannot. -->
+        <Style Selector="TextBlock.status">
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.status.live">
+            <Setter Property="Foreground" Value="{StaticResource LiveBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.status.error">
+            <Setter Property="Foreground" Value="{StaticResource FaultBrush}"/>
+        </Style>
+
+        <Style Selector="Ellipse.hubdot">
+            <Setter Property="Fill" Value="{StaticResource LiveBrush}"/>
+        </Style>
+        <Style Selector="Ellipse.hubdot.fault">
+            <Setter Property="Fill" Value="{StaticResource FaultBrush}"/>
+        </Style>
+
+        <Style Selector="TextBlock.settingtitle">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.settingsub">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+        </Style>
+    </Window.Styles>
+
+    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+        <Grid RowDefinitions="40,*">
+
+            <!-- ============================================================
+                 Title bar. On Windows it is the window's caption, drawn by the
+                 app; on Linux the desktop draws its own frame above it and the
+                 caption buttons are hidden.
+                 ============================================================ -->
+            <Grid Name="TitleBar" Grid.Row="0" Background="{StaticResource SurfaceBrush}"
+                  ColumnDefinitions="Auto,*,Auto">
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal"
+                            VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Image Source="avares://UsbSmartHub/Assets/app.png" Width="16" Height="16" Margin="0,0,9,0"/>
+                    <TextBlock Text="USB Smart Hub" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding StatusLine}" FontSize="12" Margin="14,0,0,0"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel Name="CaptionButtons" Grid.Column="2" Orientation="Horizontal">
+                    <Button Classes="caption" ToolTip.Tip="Minimise" Click="OnMinimise">
+                        <Path Data="M0,5 L10,5"/>
+                    </Button>
+                    <Button Classes="caption" ToolTip.Tip="Maximise" Click="OnMaximiseRestore">
+                        <Path Data="M0.5,0.5 L9.5,0.5 L9.5,9.5 L0.5,9.5 Z"/>
+                    </Button>
+                    <Button Classes="caption close" ToolTip.Tip="Close to tray" Click="OnClose">
+                        <Path Data="M0,0 L10,10 M10,0 L0,10"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- ============================================================
+                 Body
+                 ============================================================ -->
+            <Grid Grid.Row="1" ColumnDefinitions="250,*">
+
+                <!-- Device rail -->
+                <Border Grid.Column="0" Background="{StaticResource SurfaceBrush}"
+                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
+                    <Grid RowDefinitions="Auto,*,Auto">
+
+                        <TextBlock Grid.Row="0" Text="DEVICES" Classes="label" Margin="18,20,0,10"/>
+
+                        <ListBox Grid.Row="1" Classes="devices" Margin="10,0"
+                                 ItemsSource="{Binding Hubs}"
+                                 SelectedItem="{Binding SelectedHub}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="12,11" ColumnDefinitions="Auto,*">
+                                        <Ellipse Grid.Column="0" Width="8" Height="8" Classes="hubdot"
+                                                 Classes.fault="{Binding HasFault}"
+                                                 VerticalAlignment="Top" Margin="0,5,10,0"/>
+
+                                        <StackPanel Grid.Column="1">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding DisplayName}"
+                                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                                           FontSize="13" FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="SIM" Classes="badge"
+                                                           Margin="6,0,0,0" VerticalAlignment="Center"
+                                                           IsVisible="{Binding IsSimulated}"/>
+                                            </StackPanel>
+                                            <TextBlock Foreground="{StaticResource TextMutedBrush}"
+                                                       FontSize="11" Margin="0,3,0,0">
+                                                <Run Text="#"/><Run Text="{Binding ShortSerial, Mode=OneWay}"/>
+                                                <Run Text="  ·  "/>
+                                                <Run Text="{Binding ChannelsOn, Mode=OneWay}"/><Run Text="/"/><Run Text="{Binding ChannelCount, Mode=OneWay}"/><Run Text=" on"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <!-- Empty state for the rail -->
+                        <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="24,0"
+                                    IsVisible="{Binding !HasAnyHub}">
+                            <TextBlock Text="Searching for hubs"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       FontSize="13" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Plug one in and it appears here automatically."
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       FontSize="11" TextWrapping="Wrap" TextAlignment="Center"
+                                       Margin="0,7,0,0"/>
+                        </StackPanel>
+
+                        <Border Grid.Row="2" BorderBrush="{StaticResource BorderBrush}"
+                                BorderThickness="0,1,0,0" Padding="18,14">
+                            <StackPanel>
+                                <Button Classes="ghost" Content="All outputs off"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding AllHubsOffCommand}"
+                                        IsEnabled="{Binding HasAnyHub}"
+                                        ToolTip.Tip="Switches every channel on every connected hub off"/>
+
+                                <!-- Simulation lets the whole UI be driven with
+                                     no board attached. -->
+                                <Grid Margin="2,16,2,0" ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Simulation" Classes="settingtitle"/>
+                                        <TextBlock Text="Run without hardware" Classes="settingsub"/>
+                                    </StackPanel>
+                                    <ToggleButton Grid.Column="1" Classes="switch small"
+                                                  VerticalAlignment="Center"
+                                                  IsChecked="{Binding SimulationEnabled, Mode=TwoWay}"
+                                                  ToolTip.Tip="Adds a simulated hub with realistic loads"/>
+                                </Grid>
+
+                                <Button Classes="ghost" Content="Add another simulated hub"
+                                        FontSize="11" HorizontalAlignment="Stretch" Margin="0,10,0,0"
+                                        Command="{Binding AddSimulatedHubCommand}"
+                                        IsVisible="{Binding SimulationEnabled}"/>
+
+                                <!-- The two local servers. Each row is a switch,
+                                     the port it listens on, and where it ended
+                                     up, so a failed bind is visible here rather
+                                     than only to whoever tried to connect. -->
+                                <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,16,0,0"/>
+
+                                <TextBlock Text="INTEGRATIONS" Classes="label" Margin="0,14,0,0"/>
+
+                                <ItemsControl ItemsSource="{Binding Integrations}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="2,12,2,0">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Title}" Classes="settingtitle"/>
+                                                        <TextBlock Text="{Binding Subtitle}" Classes="settingsub"/>
+                                                    </StackPanel>
+                                                    <ToggleButton Grid.Column="1" Classes="switch small"
+                                                                  VerticalAlignment="Center"
+                                                                  IsChecked="{Binding Enabled, Mode=OneWay}"
+                                                                  Command="{Binding ToggleCommand}"
+                                                                  ToolTip.Tip="Start or stop this server"/>
+                                                </Grid>
+
+                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                    <TextBlock Text="PORT" Classes="label" VerticalAlignment="Center"/>
+
+                                                    <!-- Editable, because the default port is
+                                                         occasionally taken by something else. -->
+                                                    <TextBox Classes="inline" FontSize="11" MaxLength="5" MinWidth="46"
+                                                             Margin="7,0,0,0" VerticalAlignment="Center"
+                                                             Text="{Binding PortText}"
+                                                             KeyDown="OnInlineEditKeyDown"
+                                                             ToolTip.Tip="Click to change the port. Enter applies it."/>
+
+                                                    <Button Classes="ghost" Content="Copy URL" FontSize="10"
+                                                            Padding="8,3" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                            Command="{Binding CopyUrlCommand}"
+                                                            IsVisible="{Binding IsListening}"
+                                                            ToolTip.Tip="{Binding Url}"/>
+                                                </StackPanel>
+
+                                                <TextBlock Text="{Binding StatusText}" Classes="status" Margin="0,5,0,0"
+                                                           Classes.live="{Binding IsListening}"
+                                                           Classes.error="{Binding HasError}"
+                                                           ToolTip.Tip="{Binding StatusText}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Installed version and the GitHub release
+                                     check. A development build shows only its
+                                     version. -->
+                                <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,16,0,0"/>
+
+                                <StackPanel DataContext="{Binding Updates}" Margin="0,14,0,0">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                            <TextBlock Text="UPDATES" Classes="label"/>
+                                            <TextBlock Text="{Binding VersionText}" Classes="settingsub" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="1" Classes="switch small"
+                                                      VerticalAlignment="Center"
+                                                      IsChecked="{Binding AutoCheck, Mode=TwoWay}"
+                                                      IsVisible="{Binding IsSupported}"
+                                                      ToolTip.Tip="Look for new releases on GitHub automatically"/>
+                                    </Grid>
+
+                                    <Button Classes="ghost" Content="Check for updates" FontSize="11"
+                                            HorizontalAlignment="Stretch" Margin="0,10,0,0"
+                                            Command="{Binding CheckCommand}"
+                                            IsVisible="{Binding ShowCheckButton}"/>
+
+                                    <Button Classes="ghost primary" FontSize="11"
+                                            HorizontalAlignment="Stretch" Margin="0,10,0,0"
+                                            Command="{Binding RestartCommand}"
+                                            IsVisible="{Binding IsReadyToApply}"
+                                            ToolTip.Tip="Installs the downloaded version and starts it again. Hub outputs keep their state.">
+                                        <TextBlock>
+                                            <Run Text="Restart to update to"/>
+                                            <Run Text="{Binding PendingVersion, Mode=OneWay}"/>
+                                        </TextBlock>
+                                    </Button>
+
+                                    <TextBlock Text="{Binding StatusText}" Classes="status" Margin="0,6,0,0"
+                                               Classes.live="{Binding IsReadyToApply}"
+                                               Classes.error="{Binding HasError}"
+                                               IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                               ToolTip.Tip="{Binding StatusText}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- Main pane -->
+                <Grid Grid.Column="1" DataContext="{Binding SelectedHub}" RowDefinitions="Auto,*"
+                      IsVisible="{Binding $parent[Window].DataContext.HasSelection}">
+
+                    <!-- Selected device header -->
+                    <Border Grid.Row="0" Padding="26,20,26,18"
+                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <!-- Editable board name, saved per serial number. -->
+                                    <TextBox Classes="inline title" MaxLength="48"
+                                             Text="{Binding EditableName}"
+                                             Watermark="Name this hub"
+                                             KeyDown="OnInlineEditKeyDown"
+                                             ToolTip.Tip="Click to rename this hub"/>
+                                    <Border Background="#2A2113" CornerRadius="4" Padding="6,2"
+                                            VerticalAlignment="Center" Margin="8,0,0,0"
+                                            IsVisible="{Binding IsSimulated}">
+                                        <TextBlock Text="SIMULATED" Classes="badge"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Classes="body" FontSize="12" Margin="6,5,0,0"
+                                           Foreground="{StaticResource TextMutedBrush}">
+                                    <Run Text="Serial "/><Run Text="{Binding SerialNumber, Mode=OneWay}"/>
+                                    <Run Text="   ·   firmware "/><Run Text="{Binding FirmwareVersion, Mode=OneWay}"/>
+                                    <Run Text="   ·   "/><Run Text="{Binding HardwareRevision, Mode=OneWay}"/>
+                                    <Run Text="   ·   "/><Run Text="{Binding ShuntDescription, Mode=OneWay}"/>
+                                    <Run Text="   ·   up "/><Run Text="{Binding UptimeText, Mode=OneWay}"/>
+                                </TextBlock>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel Margin="0,0,26,0" VerticalAlignment="Center">
+                                    <TextBlock Text="TOTAL DRAW" Classes="label" HorizontalAlignment="Right"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
+                                        <TextBlock Text="{Binding TotalWattsText}" Classes="readout" FontSize="25"/>
+                                        <TextBlock Text="W" Classes="unit"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <Button Classes="ghost" Content="Identify"
+                                        Command="{Binding IdentifyCommand}" Margin="0,0,8,0"
+                                        ToolTip.Tip="Blinks both LEDs on the board for three seconds"/>
+                                <Button Classes="ghost" Content="Clear faults"
+                                        Command="{Binding ClearFaultsCommand}" Margin="0,0,8,0"/>
+                                <Button Classes="ghost" Content="All off"
+                                        Command="{Binding AllOffCommand}" Margin="0,0,8,0"/>
+                                <Button Classes="ghost primary" Content="All on"
+                                        Command="{Binding AllOnCommand}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Channel cards -->
+                    <ScrollViewer Name="CardScroller" Grid.Row="1"
+                                  VerticalScrollBarVisibility="Auto" Padding="18,18,10,18">
+                        <!-- The column count follows the available width, so the
+                             cards always fill the row and drop to three or two
+                             across rather than squeezing the readouts. -->
+                        <ItemsControl ItemsSource="{Binding Channels}" VerticalAlignment="Top">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="{Binding $parent[ScrollViewer].Bounds.Width, Converter={StaticResource WidthToColumns}}"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="8" CornerRadius="12" Padding="18,16"
+                                            VerticalAlignment="Stretch"
+                                            Background="{StaticResource SurfaceBrush}"
+                                            BorderBrush="{StaticResource BorderBrush}"
+                                            BorderThickness="1">
+                                        <StackPanel>
+                                            <!-- Header: label, state chip, switch -->
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding ChannelId}" Classes="label"
+                                                                   VerticalAlignment="Center"/>
+                                                        <Ellipse Width="6" Height="6" Margin="9,0,0,0"
+                                                                 VerticalAlignment="Center"
+                                                                 Fill="{Binding State, Converter={StaticResource StateBrush}}"/>
+                                                        <TextBlock Text="{Binding StatusText}"
+                                                                   Margin="5,0,0,0"
+                                                                   FontSize="10" FontWeight="SemiBold"
+                                                                   VerticalAlignment="Center"
+                                                                   ToolTip.Tip="{Binding StatusTooltip}"
+                                                                   Foreground="{Binding State, Converter={StaticResource StateBrush}}"/>
+                                                    </StackPanel>
+
+                                                    <!-- Editable port label, saved per hub serial number. -->
+                                                    <TextBox Classes="inline" Margin="0,4,0,0"
+                                                             Text="{Binding Name}"
+                                                             Watermark="Name this port"
+                                                             KeyDown="OnInlineEditKeyDown"
+                                                             ToolTip.Tip="Click to name whatever is plugged into this port"/>
+                                                </StackPanel>
+
+                                                <ToggleButton Grid.Column="1" Classes="switch"
+                                                              VerticalAlignment="Top"
+                                                              IsChecked="{Binding IsOn, Mode=OneWay}"
+                                                              Command="{Binding ToggleCommand}"
+                                                              ToolTip.Tip="Switch this output on or off"/>
+                                            </Grid>
+
+                                            <!-- What is plugged in and what it can do.
+                                                 Shared with every client and read by AI
+                                                 agents through the MCP server. -->
+                                            <TextBox Classes="inline description" Margin="0,2,0,0"
+                                                     Text="{Binding Description}"
+                                                     Watermark="Describe the device on this port"
+                                                     KeyDown="OnInlineEditKeyDown"
+                                                     ToolTip.Tip="What is plugged in and what it can do, for example 'Pi 5 DUT, boots from the SSD on port 3, needs 3 A'. Shown to AI agents through the MCP server."/>
+
+                                            <!-- Current bar, full scale 2.5 A -->
+                                            <Border Height="4" CornerRadius="2" Margin="0,14,0,0"
+                                                    Background="{StaticResource SurfaceHoverBrush}" ClipToBounds="True">
+                                                <Border CornerRadius="2" HorizontalAlignment="Stretch"
+                                                        RenderTransformOrigin="0%,50%"
+                                                        RenderTransform="{Binding CurrentFraction, Converter={StaticResource FractionScale}}"
+                                                        Background="{Binding State, Converter={StaticResource StateBrush}}"/>
+                                            </Border>
+
+                                            <!-- Readouts -->
+                                            <Grid Margin="0,16,0,0" ColumnDefinitions="*,*">
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="VOLTAGE" Classes="label"/>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                        <TextBlock Text="{Binding VoltsText}" Classes="readout"/>
+                                                        <TextBlock Text="V" Classes="unit"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="CURRENT" Classes="label"/>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                        <TextBlock Text="{Binding AmpsText}" Classes="readout"/>
+                                                        <TextBlock Text="{Binding AmpsUnit}" Classes="unit"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,14,0,12"/>
+
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="POWER" Classes="label" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding WattsText}" Margin="10,0,0,0"
+                                                           FontFamily="{StaticResource NumericFont}" FontFeatures="+tnum"
+                                                           FontSize="14"
+                                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                                           VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding WattsUnit}" Margin="3,0,0,0"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource TextMutedBrush}"
+                                                           VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- Whole pane placeholder when nothing is selected -->
+                <Grid Grid.Column="1" Background="{StaticResource BackgroundBrush}"
+                      IsVisible="{Binding !HasSelection}">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Border Width="52" Height="52" CornerRadius="14"
+                                Background="{StaticResource SurfaceBrush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                HorizontalAlignment="Center">
+                            <!-- A plug, drawn so it looks the same without Segoe's icon font. -->
+                            <Path Data="M7,1 L7,6 M15,1 L15,6 M3,6 L19,6 L19,11 C19,15.5 15.5,18 11,18 C6.5,18 3,15.5 3,11 Z M11,18 L11,22"
+                                  Stroke="{StaticResource TextMutedBrush}" StrokeThickness="1.6"
+                                  StrokeLineCap="Round" StrokeJoin="Round"
+                                  Width="22" Height="22" Stretch="Uniform"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="No hub connected" Margin="0,18,0,0"
+                                   FontSize="16" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock Text="The app keeps watching in the background and connects on its own."
+                                   Margin="0,8,0,0" FontSize="12"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

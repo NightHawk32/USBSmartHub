@@ -2,26 +2,6 @@ using UsbSmartHub.Core;
 
 namespace UsbSmartHub.App.ViewModels;
 
-/// <summary>How a channel is behaving right now, used to pick its accent colour.</summary>
-public enum ChannelState
-{
-    Off,
-    On,
-
-    /// <summary>
-    /// Enabled, and the load switch is pulling its FAULT pin low right now,
-    /// but the firmware has not latched a fault yet. This is what a channel
-    /// looks like while it is in current limit.
-    /// </summary>
-    CurrentLimit,
-
-    /// <summary>A latched fault; clear it or switch the channel off and on.</summary>
-    Fault,
-
-    /// <summary>The INA230 for this channel is not answering on I2C.</summary>
-    SensorMissing,
-}
-
 /// <summary>One switched output on a hub.</summary>
 public sealed class ChannelViewModel : ObservableObject
 {
@@ -34,6 +14,7 @@ public sealed class ChannelViewModel : ObservableObject
 
     private readonly HubViewModel _hub;
     private string _name = string.Empty;
+    private string _description = string.Empty;
     private bool _isOn;
     private bool _isFaulted;
     private bool _isPowerGood = true;
@@ -42,11 +23,13 @@ public sealed class ChannelViewModel : ObservableObject
     private double _amps;
     private double _watts;
 
-    public ChannelViewModel(HubViewModel hub, int index, string? initialName = null)
+    public ChannelViewModel(HubViewModel hub, int index, string? initialName = null,
+                            string? initialDescription = null)
     {
         _hub = hub;
         Index = index;
         _name = initialName?.Trim() ?? string.Empty;
+        _description = initialDescription?.Trim() ?? string.Empty;
         ToggleCommand = new RelayCommand(() => _hub.SetChannel(Index, !IsOn));
     }
 
@@ -64,17 +47,60 @@ public sealed class ChannelViewModel : ObservableObject
         get => _name;
         set
         {
-            var trimmed = value?.Trim() ?? string.Empty;
-            if (SetProperty(ref _name, trimmed))
+            // Kept as typed, so a space between two words survives the next
+            // keystroke; the saved copy is trimmed.
+            var text = value ?? string.Empty;
+            if (SetProperty(ref _name, text))
             {
-                _hub.OnChannelNameChanged(Index, trimmed);
+                _hub.OnChannelNameChanged(Index, text);
                 OnPropertyChanged(nameof(DisplayName));
             }
         }
     }
 
+    /// <summary>
+    /// What is plugged into this port and what it can do, in the user's words.
+    /// Saved in the shared settings file, so the Python client, the daemon and
+    /// AI agents over MCP all read the same text.
+    /// </summary>
+    public string Description
+    {
+        get => _description;
+        set
+        {
+            var text = value ?? string.Empty;
+            if (SetProperty(ref _description, text))
+            {
+                _hub.OnChannelDescriptionChanged(Index, text);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes over a name and description that another program wrote to the
+    /// settings file, without writing them back. A field the user is typing in
+    /// is left alone.
+    /// </summary>
+    internal void ApplySaved(string? name, string? description)
+    {
+        var newName = name?.Trim() ?? string.Empty;
+        if (newName != _name.Trim())
+        {
+            _name = newName;
+            OnPropertyChanged(nameof(Name));
+            OnPropertyChanged(nameof(DisplayName));
+        }
+
+        var newDescription = description?.Trim() ?? string.Empty;
+        if (newDescription != _description.Trim())
+        {
+            _description = newDescription;
+            OnPropertyChanged(nameof(Description));
+        }
+    }
+
     /// <summary>Falls back to the channel designation when no name is set.</summary>
-    public string DisplayName => string.IsNullOrWhiteSpace(_name) ? ChannelId : _name;
+    public string DisplayName => string.IsNullOrWhiteSpace(_name) ? ChannelId : _name.Trim();
 
     public RelayCommand ToggleCommand { get; }
 
@@ -195,16 +221,7 @@ public sealed class ChannelViewModel : ObservableObject
     public double CurrentFraction =>
         System.Math.Clamp(System.Math.Abs(_amps) / CurrentFullScaleAmps, 0.0, 1.0);
 
-    public ChannelState State
-    {
-        get
-        {
-            if (IsFaulted) return ChannelState.Fault;
-            if (IsOn && !IsPowerGood) return ChannelState.CurrentLimit;
-            if (!IsSensorOnline) return ChannelState.SensorMissing;
-            return IsOn ? ChannelState.On : ChannelState.Off;
-        }
-    }
+    public ChannelState State => ChannelStates.From(IsOn, IsFaulted, IsPowerGood, IsSensorOnline);
 
     public string StatusText => State switch
     {

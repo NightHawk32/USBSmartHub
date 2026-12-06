@@ -1,0 +1,35 @@
+# usbsmarthubd as a system service, for a test rig or a self-hosted runner.
+#
+# Runs as its own unprivileged user in the plugdev group (which the udev rule
+# grants the hub to), keeps its settings, port names and descriptions included,
+# in /var/lib/usbsmarthub, and serves the Web API on 8765 and MCP on 8766 on
+# loopback. To reach it from another machine, add --bind 0.0.0.0 to ExecStart:
+# the APIs have no authentication, so only do that on a trusted network.
+#
+# install.sh puts this in place; by hand:
+#   sudo useradd --system --no-create-home --groups plugdev usbsmarthub
+#   sudo cp usbsmarthubd.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now usbsmarthubd
+
+[Unit]
+Description=USB Smart Hub service (Web API and MCP)
+Documentation=https://github.com/NightHawk32/USBSmartHub/blob/main/docs/linux.md
+After=network.target
+
+[Service]
+Type=simple
+User=usbsmarthub
+SupplementaryGroups=plugdev
+Environment=USBSMARTHUB_CONFIG=/var/lib/usbsmarthub/settings.json
+StateDirectory=usbsmarthub
+ExecStart=/usr/local/bin/usbsmarthubd
+Restart=on-failure
+RestartSec=2
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

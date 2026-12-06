@@ -219,9 +219,11 @@ public sealed class McpServer : HttpServerBase
                 "Controls USB Smart Hub boards: eight switched 5 V ports, each with its own "
                 + "current monitor. Ports are numbered from 1, as they are on the board. "
                 + "The hub argument may be left out when one hub is connected; otherwise pass a "
-                + "serial number from list_hubs. Port names are the labels the user set in the "
-                + "desktop application. Switching a port off cuts power to whatever is plugged "
-                + "into it, so confirm with the user before switching ports they did not ask about.",
+                + "serial number from list_hubs. Each port has a name and may have a description "
+                + "the user wrote about the device plugged into it and what that device can do; "
+                + "read them with list_ports and use them to work out which port the user means, "
+                + "and what is safe to do with it. Switching a port off cuts power to whatever is "
+                + "plugged into it, so confirm with the user before switching ports they did not ask about.",
         };
     }
 
@@ -240,12 +242,14 @@ public sealed class McpServer : HttpServerBase
                 Schema()),
 
             Tool("list_ports",
-                "Reads every port on a hub: its number, the name the user gave it, whether it is "
-                + "on, and its live voltage, current and power.",
+                "Reads every port on a hub: its number, the name the user gave it, the description "
+                + "of the device plugged into it and what it can do, whether it is on, and its live "
+                + "voltage, current and power. Read this first to find the right port.",
                 Schema(HubArgument)),
 
             Tool("get_port",
-                "Reads one port: its name, state and live voltage, current and power.",
+                "Reads one port: its name, its description of the attached device, state and live "
+                + "voltage, current and power.",
                 Schema(HubArgument, PortArgument), "port"),
 
             Tool("set_port",
@@ -265,6 +269,16 @@ public sealed class McpServer : HttpServerBase
                 Schema(HubArgument, PortArgument,
                     StringArgument("name", "The new label, for example 'DUT 3'. Empty clears it.")),
                 "port", "name"),
+
+            Tool("describe_port",
+                "Sets the description of a port: a sentence or two on what is plugged into it and "
+                + "what that device can do or needs, for example 'Raspberry Pi 5 test target, boots "
+                + "from the SSD on port 3, draws up to 3 A'. People and other agents read it to pick "
+                + "the right port, so only change it when the user asks or confirms. An empty "
+                + $"description clears it. At most {AppSettings.MaxDescriptionLength} characters.",
+                Schema(HubArgument, PortArgument,
+                    StringArgument("description", "The new description. Empty clears it.")),
+                "port", "description"),
 
             Tool("clear_faults",
                 "Clears the latched over current faults on a hub. A port that tripped stays off "
@@ -360,6 +374,16 @@ public sealed class McpServer : HttpServerBase
                 var port = hub.Port(Number(arguments, "port"));
 
                 Hubs.RenamePort(hub.Serial, port.Index, Text(arguments, "name") ?? string.Empty);
+
+                return ToolResult(PortResult(Hubs.ResolveHub(hub.Serial), port.Index));
+            }
+
+            case "describe_port":
+            {
+                var hub = Hubs.ResolveHub(hubArgument);
+                var port = hub.Port(Number(arguments, "port"));
+
+                Hubs.DescribePort(hub.Serial, port.Index, Text(arguments, "description") ?? string.Empty);
 
                 return ToolResult(PortResult(Hubs.ResolveHub(hub.Serial), port.Index));
             }

@@ -1,31 +1,34 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <UseWPF>true</UseWPF>
-    <!-- Only for the tray NotifyIcon, which WPF has no equivalent of. -->
-    <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>UsbSmartHub.App</RootNamespace>
     <AssemblyName>UsbSmartHub</AssemblyName>
+    <Description>Desktop control panel for USB Smart Hub boards, for Windows and Linux.</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Embedded in the exe for Explorer, the shortcuts and the installer.
          Regenerate with scripts/make_icon.py. -->
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Description>Desktop control panel for USB Smart Hub boards.</Description>
-    <!-- Program.Main, not the generated App.Main: Velopack has to see the
-         process before WPF starts, to answer its install and update hooks. -->
+    <!-- Program.Main, not a generated one: Velopack has to see the process
+         before the UI starts, to answer its install and update hooks. -->
     <StartupObject>UsbSmartHub.App.Program</StartupObject>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
     <!-- Where installed copies look for new releases. A fork changes this. -->
     <UpdateRepositoryUrl>https://github.com/NightHawk32/USBSmartHub</UpdateRepositoryUrl>
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The UI toolkit, which is what lets one window run on Windows and
+         Linux. Inter is bundled so Linux, which has no Segoe UI, still gets
+         the intended typeface. -->
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Also a WPF resource, for the window and the tray icon. -->
-    <Resource Include="Assets/app.ico" />
+    <AvaloniaResource Include="Assets/**" />
   </ItemGroup>
 
   <ItemGroup>

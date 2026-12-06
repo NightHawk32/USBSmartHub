@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
-using System.Windows;
-using System.Windows.Threading;
+using System.Threading.Tasks;
+using Avalonia.Threading;
 using UsbSmartHub.Service;
 
 namespace UsbSmartHub.App.ViewModels;
@@ -21,6 +21,7 @@ public sealed class IntegrationViewModel : ObservableObject, IDisposable
     private readonly SettingsStore _store;
     private readonly Dispatcher _dispatcher;
     private readonly int _defaultPort;
+    private readonly Func<string, Task>? _copyToClipboard;
 
     private string _portText;
     private bool _disposed;
@@ -38,6 +39,7 @@ public sealed class IntegrationViewModel : ObservableObject, IDisposable
     public IntegrationViewModel(string title, string subtitle, string urlSuffix,
                                 HttpServerBase server, ServerSettings settings,
                                 int defaultPort, SettingsStore store, Dispatcher dispatcher,
+                                Func<string, Task>? copyToClipboard = null,
                                 bool? enabledOverride = null, int? portOverride = null)
     {
         Title = title;
@@ -49,6 +51,7 @@ public sealed class IntegrationViewModel : ObservableObject, IDisposable
         _store = store;
         _dispatcher = dispatcher;
         _defaultPort = defaultPort;
+        _copyToClipboard = copyToClipboard;
 
         // A port of zero means the settings file never carried one, so the
         // built in default applies.
@@ -199,18 +202,7 @@ public sealed class IntegrationViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void CopyUrl(object? _)
-    {
-        try
-        {
-            Clipboard.SetText(Url);
-        }
-        catch (Exception)
-        {
-            // The clipboard is occasionally locked by another process, and
-            // failing to copy a URL is not worth a dialog.
-        }
-    }
+    private void CopyUrl(object? _) => _copyToClipboard?.Invoke(Url);
 
     private void OnServerStateChanged(object? sender, EventArgs e)
     {
@@ -219,9 +211,9 @@ public sealed class IntegrationViewModel : ObservableObject, IDisposable
         {
             RaiseStatus();
         }
-        else if (!_dispatcher.HasShutdownStarted)
+        else
         {
-            _dispatcher.BeginInvoke(RaiseStatus);
+            _dispatcher.Post(RaiseStatus);
         }
     }
 
@@ -231,6 +223,7 @@ public sealed class IntegrationViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasError));
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(Url));
+        RelayCommand.RequeryAll();
     }
 
     public void Dispose()

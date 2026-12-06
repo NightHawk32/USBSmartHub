@@ -2,7 +2,8 @@ using System;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
-using System.Windows.Threading;
+using Avalonia.Threading;
+using UsbSmartHub.Service;
 using Velopack;
 using Velopack.Sources;
 
@@ -92,7 +93,7 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
             _ => ApplyAndRestart(),
             _ => _state == UpdateState.ReadyToApply);
 
-        _timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = InitialDelay };
+        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = InitialDelay };
         _timer.Tick += (_, _) =>
         {
             _timer.Interval = CheckInterval;
@@ -187,7 +188,7 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
             SetProgress(0);
             SetState(UpdateState.Downloading, $"Downloading {version}...");
 
-            await _manager.DownloadUpdatesAsync(info, p => _dispatcher.BeginInvoke(() =>
+            await _manager.DownloadUpdatesAsync(info, p => _dispatcher.Post(() =>
             {
                 SetProgress(p);
                 if (_state == UpdateState.Downloading)
@@ -267,7 +268,7 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsReadyToApply));
         OnPropertyChanged(nameof(ShowCheckButton));
         OnPropertyChanged(nameof(HasError));
-        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        RelayCommand.RequeryAll();
     }
 
     private void SetStatus(string status)

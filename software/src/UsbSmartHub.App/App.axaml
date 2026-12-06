@@ -1,0 +1,10 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="UsbSmartHub.App.App"
+             RequestedThemeVariant="Dark"
+             Name="USB Smart Hub">
+    <Application.Styles>
+        <FluentTheme/>
+        <StyleInclude Source="avares://UsbSmartHub/Themes/Dark.axaml"/>
+    </Application.Styles>
+</Application>

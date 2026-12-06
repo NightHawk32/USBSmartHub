@@ -4,7 +4,8 @@
     python scripts/make_icon.py [--preview out.png]
 
 Writes software/src/UsbSmartHub.App/Assets/app.ico with every size Windows
-asks for (tray, title bar, taskbar, Start menu, Explorer). The mark is the
+asks for (tray, title bar, taskbar, Start menu, Explorer), and app.png at
+256 px beside it for Linux (window, tray, AppImage). The mark is the
 accent coloured tile the title bar already shows, with a fan out: one feed
 from below splitting into three switched outputs.
 
@@ -22,6 +23,7 @@ from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "software" / "src" / "UsbSmartHub.App" / "Assets" / "app.ico"
+PNG = OUT.with_suffix(".png")
 
 SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 
@@ -106,6 +108,8 @@ def main() -> None:
     largest.save(OUT, format="ICO", sizes=[(n, n) for n in SIZES],
                  append_images=images[:-1])
     print(f"wrote {OUT.relative_to(ROOT)}")
+    largest.save(PNG, format="PNG")
+    print(f"wrote {PNG.relative_to(ROOT)}")
 
     if args.preview:
         pad = 12

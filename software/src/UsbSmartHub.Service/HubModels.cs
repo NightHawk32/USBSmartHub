@@ -16,12 +16,17 @@ namespace UsbSmartHub.Service;
 /// <param name="Number">One based port number, as silkscreened on the board.</param>
 /// <param name="Name">The user's label, or null when the port is unnamed.</param>
 /// <param name="DisplayName">The label, falling back to "CH n" when unnamed.</param>
+/// <param name="Description">
+/// What is plugged into the port and what it can do, as the user wrote it, or
+/// null when nobody has. AI agents read this to pick the right port.
+/// </param>
 /// <param name="State">off, on, currentLimit, fault or sensorMissing.</param>
 public sealed record PortSnapshot(
     int Index,
     int Number,
     string? Name,
     string DisplayName,
+    string? Description,
     bool On,
     bool Faulted,
     bool PowerGood,

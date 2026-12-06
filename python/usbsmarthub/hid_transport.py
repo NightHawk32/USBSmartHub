@@ -1,18 +1,23 @@
 """HID transport for the USB Smart Hub.
 
-Two backends, picked automatically:
+Three backends, picked automatically:
 
 * ``hidapi`` if it is installed (``pip install hidapi``), which works on
   Windows, Linux and macOS.
 * Otherwise, on Windows, a small ctypes layer over ``hid.dll`` and
   ``setupapi.dll``, so the tool runs with nothing installed at all.
+* Otherwise, on Linux, the kernel's ``hidraw`` nodes, found through sysfs and
+  driven with plain ``os.read``/``os.write`` and one ioctl. Again nothing to
+  install, which matters on a headless test box.
 
-Both present the same :class:`HidDeviceInfo` / :class:`HidDevice` pair, so
-nothing above this module needs to know which one is in use.
+All present the same :class:`HidDeviceInfo` / device object pair, so nothing
+above this module needs to know which one is in use.
 """
 
 from __future__ import annotations
 
+import glob
+import os
 import sys
 from dataclasses import dataclass
 from typing import Iterator, Optional
@@ -389,6 +394,217 @@ if sys.platform == "win32":
 
 
 # --------------------------------------------------------------------------
+# Linux hidraw backend
+#
+# Enumeration only reads sysfs, so it is plain Python that runs anywhere; the
+# selftest feeds it a fake sysfs tree. Only opening a node needs Linux.
+# --------------------------------------------------------------------------
+
+#: Where the kernel lists hidraw nodes, and where their device files live.
+HIDRAW_SYSFS = "/sys/class/hidraw"
+HIDRAW_DEV = "/dev"
+
+
+def parse_report_descriptor_usage(desc: bytes) -> tuple[int, int]:
+    """Usage page and usage of the first top-level collection, or (0, 0).
+
+    That pair is what hidapi and Windows report for an interface, and it is
+    what tells the hub's vendor interface (page 0xFF00, bytes ``06 00 FF``)
+    apart from any other HID interface on the same device.
+    """
+    usage_page = 0
+    usage = 0
+    i = 0
+    while i < len(desc):
+        prefix = desc[i]
+        if prefix == 0xFE:                         # long item: skip it whole
+            if i + 1 >= len(desc):
+                break
+            i += 3 + desc[i + 1]
+            continue
+
+        size = (0, 1, 2, 4)[prefix & 0x03]
+        data = desc[i + 1:i + 1 + size]
+        if len(data) < size:
+            break
+        value = int.from_bytes(data, "little")
+        tag = prefix & 0xFC
+
+        if tag == 0x04:                            # global: Usage Page
+            usage_page = value
+        elif tag == 0x08:                          # local: Usage
+            if size == 4:                          # extended usage carries its page
+                usage_page, usage = value >> 16, value & 0xFFFF
+            else:
+                usage = value
+        elif tag == 0xA0:                          # main: Collection
+            return usage_page, usage
+
+        i += 1 + size
+    return usage_page, usage
+
+
+def _read_text(path: str) -> Optional[str]:
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read().strip()
+    except OSError:
+        return None
+
+
+def _usb_strings(hid_device_dir: str) -> tuple[Optional[str], Optional[str]]:
+    """Product and manufacturer from the USB device above a HID device.
+
+    sysfs nests hidrawN/device (the HID device) under the USB interface,
+    which sits under the USB device that carries the string descriptors.
+    HID_NAME in uevent glues the two together, so prefer these when found.
+    """
+    current = os.path.realpath(hid_device_dir)
+    for _ in range(3):
+        current = os.path.dirname(current)
+        if os.path.isfile(os.path.join(current, "idVendor")):
+            return (_read_text(os.path.join(current, "product")) or None,
+                    _read_text(os.path.join(current, "manufacturer")) or None)
+    return None, None
+
+
+def _hidraw_enumerate(vid: Optional[int], pid: Optional[int],
+                      usage_page: Optional[int], usage: Optional[int],
+                      sysfs: str = HIDRAW_SYSFS, dev: str = HIDRAW_DEV
+                      ) -> Iterator[HidDeviceInfo]:
+    for node in sorted(glob.glob(os.path.join(sysfs, "hidraw*"))):
+        device_dir = os.path.join(node, "device")
+        uevent = _read_text(os.path.join(device_dir, "uevent"))
+        if uevent is None:
+            continue
+        fields = dict(line.split("=", 1) for line in uevent.splitlines() if "=" in line)
+
+        # HID_ID=0003:00001209:00005B01, bus:vendor:product in hex.
+        parts = fields.get("HID_ID", "").split(":")
+        if len(parts) != 3:
+            continue
+        try:
+            node_vid, node_pid = int(parts[1], 16), int(parts[2], 16)
+        except ValueError:
+            continue
+        if vid is not None and node_vid != vid:
+            continue
+        if pid is not None and node_pid != pid:
+            continue
+
+        try:
+            with open(os.path.join(device_dir, "report_descriptor"), "rb") as fh:
+                page, use = parse_report_descriptor_usage(fh.read())
+        except OSError:
+            page, use = 0, 0
+        # Strict on purpose: an interface whose descriptor cannot be read is
+        # not one we can claim is the vendor interface.
+        if usage_page is not None and page != usage_page:
+            continue
+        if usage is not None and use != usage:
+            continue
+
+        product, manufacturer = _usb_strings(device_dir)
+        yield HidDeviceInfo(
+            path=os.path.join(dev, os.path.basename(node)).replace("\\", "/"),
+            vendor_id=node_vid,
+            product_id=node_pid,
+            usage_page=page,
+            usage=use,
+            serial_number=fields.get("HID_UNIQ", "").strip() or None,
+            product=product or fields.get("HID_NAME", "").strip() or None,
+            manufacturer=manufacturer,
+        )
+
+
+def _ioc(direction: int, type_char: str, nr: int, size: int) -> int:
+    """Linux _IOC() for the asm-generic layout (x86, ARM, RISC-V).
+
+    MIPS, PowerPC and SPARC encode ioctl numbers differently; hidapi is the
+    answer there.
+    """
+    return (direction << 30) | (size << 16) | (ord(type_char) << 8) | nr
+
+
+_IOC_WRITE = 1
+_IOC_READ = 2
+
+
+def hidiocgfeature(length: int) -> int:
+    """HIDIOCGFEATURE(len) from linux/hidraw.h."""
+    return _ioc(_IOC_READ | _IOC_WRITE, "H", 0x07, length)
+
+
+class _HidrawDevice:
+    def __init__(self, info: HidDeviceInfo):
+        self.info = info
+        try:
+            self._fd: Optional[int] = os.open(info.path, os.O_RDWR | getattr(os, "O_CLOEXEC", 0))
+        except OSError as exc:
+            hint = ""
+            if exc.errno in (1, 13):               # EPERM, EACCES
+                hint = (" (permission denied: install the udev rule from the "
+                        "README, or run as root)")
+            raise HidError(f"could not open {info.path}: {exc.strerror}{hint}") from exc
+
+    def _require_open(self) -> int:
+        if self._fd is None:
+            raise HidError("device is closed")
+        return self._fd
+
+    def read(self, length: int, timeout_ms: int = 1000) -> bytes:
+        """One input report, report ID first, or b"" on timeout."""
+        import select
+
+        fd = self._require_open()
+        poller = select.poll()
+        poller.register(fd, select.POLLIN)
+        try:
+            ready = poller.poll(None if timeout_ms < 0 else timeout_ms)
+            if not ready:
+                return b""
+            return os.read(fd, length)
+        except OSError as exc:
+            raise HidError(f"read failed: {exc.strerror}") from exc
+
+    def write(self, report: bytes) -> None:
+        """hidraw wants the report ID as the first byte, as the report carries."""
+        fd = self._require_open()
+        try:
+            written = os.write(fd, bytes(report))
+        except OSError as exc:
+            raise HidError(f"write failed: {exc.strerror}") from exc
+        if written != len(report):
+            raise HidError(f"short write: {written} of {len(report)} bytes")
+
+    def get_feature(self, report_id: int, length: int) -> bytes:
+        """Report ID first, like the other backends; the ioctl fills the rest."""
+        import fcntl
+
+        fd = self._require_open()
+        buf = bytearray(length)
+        buf[0] = report_id
+        try:
+            got = fcntl.ioctl(fd, hidiocgfeature(length), buf, True)
+        except OSError as exc:
+            raise HidError(f"feature report {report_id} failed: {exc.strerror}") from exc
+        return bytes(buf[:got]) if 0 < got <= length else bytes(buf)
+
+    def close(self) -> None:
+        if self._fd is not None:
+            try:
+                os.close(self._fd)
+            finally:
+                self._fd = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+# --------------------------------------------------------------------------
 # Public API
 # --------------------------------------------------------------------------
 
@@ -398,6 +614,8 @@ def backend_name() -> str:
         return "hidapi"
     if sys.platform == "win32":
         return "windows-ctypes"
+    if sys.platform.startswith("linux"):
+        return "linux-hidraw"
     return "none"
 
 
@@ -412,6 +630,9 @@ def enumerate_devices(vendor_id: Optional[int] = None,
     if sys.platform == "win32":
         return list(_win_enumerate(vendor_id, product_id, usage_page, usage))
 
+    if sys.platform.startswith("linux"):
+        return list(_hidraw_enumerate(vendor_id, product_id, usage_page, usage))
+
     raise HidError(
         "no HID backend available. Install hidapi with 'pip install hidapi'.")
 
@@ -423,6 +644,9 @@ def open_device(info: HidDeviceInfo):
 
     if sys.platform == "win32":
         return _WinHidDevice(info)
+
+    if sys.platform.startswith("linux"):
+        return _HidrawDevice(info)
 
     raise HidError(
         "no HID backend available. Install hidapi with 'pip install hidapi'.")
