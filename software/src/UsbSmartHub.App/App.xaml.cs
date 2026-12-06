@@ -40,6 +40,16 @@ public partial class App : Application
 
         CreateTrayIcon();
 
+        _viewModel.Updates.UpdateReady += OnUpdateReady;
+        _viewModel.Updates.Restarting += (_, _) =>
+        {
+            // Otherwise the old icon lingers in the tray until hovered.
+            if (_trayIcon is not null)
+            {
+                _trayIcon.Visible = false;
+            }
+        };
+
         _window = new MainWindow { DataContext = _viewModel };
 
         if (!options.StartHidden && !_settings.Settings.StartMinimised)
@@ -55,17 +65,61 @@ public partial class App : Application
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("All outputs off", null, (_, _) => _viewModel?.AllHubsOffCommand.Execute(null));
         menu.Items.Add(new ToolStripSeparator());
+
+        var updates = _viewModel?.Updates;
+        if (updates is { IsSupported: true })
+        {
+            var checkItem = menu.Items.Add("Check for updates", null, (_, _) => _ = updates.CheckAsync(userInitiated: true));
+            var restartItem = menu.Items.Add("Restart to update", null, (_, _) => updates.ApplyAndRestart());
+
+            // The menu is built once, so its two update entries follow the
+            // updater's state each time it is opened.
+            menu.Opening += (_, _) =>
+            {
+                restartItem.Visible = updates.IsReadyToApply;
+                restartItem.Text = $"Restart to update to {updates.PendingVersion}";
+                checkItem.Visible = !updates.IsReadyToApply;
+                checkItem.Enabled = updates.CheckCommand.CanExecute(null);
+            };
+
+            menu.Items.Add(new ToolStripSeparator());
+        }
+
         menu.Items.Add("Exit", null, (_, _) => Shutdown());
 
         _trayIcon = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = LoadTrayIcon(),
             Visible = true,
             Text = "USB Smart Hub",
             ContextMenuStrip = menu,
         };
 
         _trayIcon.DoubleClick += (_, _) => ShowWindow();
+    }
+
+    /// <summary>
+    /// The application icon at the size the notification area uses at the
+    /// current DPI, so Windows picks the hand drawn small frame rather than
+    /// scaling the large one down.
+    /// </summary>
+    private static Icon LoadTrayIcon()
+    {
+        try
+        {
+            var resource = GetResourceStream(new Uri("pack://application:,,,/Assets/app.ico"));
+            if (resource is not null)
+            {
+                using var stream = resource.Stream;
+                return new Icon(stream, SystemInformation.SmallIconSize);
+            }
+        }
+        catch (Exception)
+        {
+            // Fall through to the stock icon rather than having no tray entry.
+        }
+
+        return SystemIcons.Application;
     }
 
     /// <summary>Brings the window back from the tray, creating it if needed.</summary>
@@ -81,6 +135,21 @@ public partial class App : Application
         _window.Activate();
     }
 
+    /// <summary>Tells a user who keeps the app in the tray that a restart is due.</summary>
+    private void OnUpdateReady(object? sender, string version)
+    {
+        if (_trayIcon is null)
+        {
+            return;
+        }
+
+        _trayIcon.BalloonTipTitle = "USB Smart Hub update ready";
+        _trayIcon.BalloonTipText =
+            $"Version {version} has been downloaded. Restart from the tray menu, or it is installed the next time the app exits.";
+        _trayIcon.BalloonTipIcon = ToolTipIcon.Info;
+        _trayIcon.ShowBalloonTip(8000);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         if (_trayIcon is not null)
@@ -89,8 +158,14 @@ public partial class App : Application
             _trayIcon.Dispose();
         }
 
+        // Read before disposing: a downloaded update is handed to Velopack's
+        // helper, which installs it once this process has gone.
+        var updates = _viewModel?.Updates;
+
         _viewModel?.Dispose();
         _settings?.Dispose();
+
+        updates?.ApplyOnExit();
 
         base.OnExit(e);
     }

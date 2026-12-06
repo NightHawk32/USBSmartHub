@@ -10,7 +10,9 @@
     <Version>1.0.0</Version>
     <Company>usbSmartHub</Company>
     <Product>USB Smart Hub</Product>
-    <!-- This solution deliberately carries no NuGet dependencies: the HID
-         transport is hand written against Win32 so restore works offline. -->
+    <!-- The HID transport and the servers are hand written against Win32 and
+         the BCL and carry no NuGet dependencies. The one exception is
+         Velopack in the WPF app, which installs and updates it from GitHub
+         Releases; see docs/releases.md. -->
   </PropertyGroup>
 </Project>

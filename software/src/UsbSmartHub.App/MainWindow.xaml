@@ -4,6 +4,7 @@
         xmlns:conv="clr-namespace:UsbSmartHub.App.Converters"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="USB Smart Hub"
+        Icon="pack://application:,,,/Assets/app.ico"
         Height="760" Width="1180"
         MinHeight="560" MinWidth="900"
         WindowStartupLocation="CenterScreen"
@@ -276,6 +277,75 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+
+                                <!-- Installed version and the GitHub release
+                                     check. A development build shows only its
+                                     version. -->
+                                <Border Height="1" Background="{StaticResource BorderBrush}"
+                                        Margin="0,16,0,0"/>
+
+                                <StackPanel DataContext="{Binding Updates}" Margin="0,14,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                            <TextBlock Text="UPDATES" Style="{StaticResource LabelText}"/>
+                                            <TextBlock Text="{Binding VersionText}"
+                                                       FontSize="10" Margin="0,3,0,0"
+                                                       Foreground="{StaticResource TextMutedBrush}"/>
+                                        </StackPanel>
+
+                                        <ToggleButton Grid.Column="1"
+                                                      Style="{StaticResource SmallToggle}"
+                                                      VerticalAlignment="Center"
+                                                      IsChecked="{Binding AutoCheck, Mode=TwoWay}"
+                                                      Visibility="{Binding IsSupported, Converter={StaticResource BoolToVis}}"
+                                                      ToolTip="Look for new releases on GitHub automatically"/>
+                                    </Grid>
+
+                                    <Button Style="{StaticResource GhostButton}"
+                                            Content="Check for updates" FontSize="11"
+                                            HorizontalAlignment="Stretch" Margin="0,10,0,0"
+                                            Command="{Binding CheckCommand}"
+                                            Visibility="{Binding ShowCheckButton, Converter={StaticResource BoolToVis}}"/>
+
+                                    <Button Style="{StaticResource AccentButton}"
+                                            FontSize="11"
+                                            HorizontalAlignment="Stretch" Margin="0,10,0,0"
+                                            Command="{Binding RestartCommand}"
+                                            Visibility="{Binding IsReadyToApply, Converter={StaticResource BoolToVis}}"
+                                            ToolTip="Installs the downloaded version and starts it again. Hub outputs keep their state.">
+                                        <TextBlock>
+                                            <Run Text="Restart to update to"/>
+                                            <Run Text="{Binding PendingVersion, Mode=OneWay}"/>
+                                        </TextBlock>
+                                    </Button>
+
+                                    <TextBlock Text="{Binding StatusText}"
+                                               FontSize="10" Margin="0,6,0,0"
+                                               TextWrapping="Wrap"
+                                               ToolTip="{Binding StatusText}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsReadyToApply}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource LiveBrush}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource FaultBrush}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding StatusText}" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </Grid>

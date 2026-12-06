@@ -11,6 +11,7 @@
 # Build:
 #     make firmware             build firmware/build/usbSmartHub.elf/.hex/.bin
 #     make software             build the WPF application (needs the dotnet SDK)
+#     make installer            pack a Setup.exe locally, VERSION=1.2.3 to name it
 #     make pytest               run the python client's protocol self test
 #     make check_netlist        verify firmware/src/board.c against the netlist
 #     make all                  firmware and software
@@ -221,6 +222,39 @@ software:
 software_clean:
 	-@dotnet clean "$(SOFTWARE_DIR)/UsbSmartHub.sln" -c Release
 	@rm -rf "$(SOFTWARE_DIR)"/src/*/bin "$(SOFTWARE_DIR)"/src/*/obj
+	@rm -rf "$(SOFTWARE_DIR)/publish" "$(SOFTWARE_DIR)/Releases"
+
+# ---------------------------------------------------------------------------
+# Windows installer. The same steps .github/workflows/release.yml runs on a
+# version tag, minus the upload, for trying a Setup.exe out before tagging.
+# vpk is a dotnet tool and is installed into ./tools like everything else.
+# ---------------------------------------------------------------------------
+VPK_VERSION := 1.2.161
+VPK_DIR     := $(TOOLS_DIR)/vpk
+VPK         := "$(VPK_DIR)/vpk"
+VERSION     ?= 0.0.1-local
+
+.PHONY: vpk_install
+vpk_install: | $(TOOLS_DIR)
+	@if [ -f "$(VPK_DIR)/vpk" ] || [ -f "$(VPK_DIR)/vpk.exe" ]; then \
+	  echo "==> vpk already present"; \
+	else \
+	  echo "==> Installing vpk $(VPK_VERSION)"; \
+	  dotnet tool install vpk --tool-path "$(VPK_DIR)" --version $(VPK_VERSION) || exit 1; \
+	fi
+
+.PHONY: installer
+installer: vpk_install
+	@rm -rf "$(SOFTWARE_DIR)/publish"
+	dotnet publish "$(SOFTWARE_DIR)/src/UsbSmartHub.App/UsbSmartHub.App.csproj" \
+	    -c Release -r win-x64 --self-contained -p:Version=$(VERSION) \
+	    -o "$(SOFTWARE_DIR)/publish"
+	$(VPK) pack --packId UsbSmartHub --packVersion $(VERSION) \
+	    --packDir "$(SOFTWARE_DIR)/publish" --mainExe UsbSmartHub.exe \
+	    --icon "$(SOFTWARE_DIR)/src/UsbSmartHub.App/Assets/app.ico" \
+	    --packTitle "USB Smart Hub" --packAuthors "NightHawk32" \
+	    -o "$(SOFTWARE_DIR)/Releases"
+	@echo "==> $(SOFTWARE_DIR)/Releases/UsbSmartHub-win-Setup.exe"
 
 # ---------------------------------------------------------------------------
 # Python client
@@ -242,4 +276,4 @@ clean: firmware_clean software_clean
 
 .PHONY: help
 help:
-	@sed -n '2,17p' "$(ROOT_DIR)/Makefile" | sed -e 's/^#//' -e 's/^ //'
+	@sed -n '2,18p' "$(ROOT_DIR)/Makefile" | sed -e 's/^#//' -e 's/^ //'

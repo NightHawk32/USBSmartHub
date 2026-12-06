@@ -1,0 +1,99 @@
+# Builds the Windows application, packs it with Velopack and publishes it as a
+# GitHub release. Installed copies poll that release feed and update
+# themselves; see docs/releases.md.
+#
+# Triggered by pushing a version tag:
+#     git tag v1.2.0 && git push origin v1.2.0
+# The tag (without the leading "v") becomes the application version, so it must
+# be a semantic version, and it must be higher than the last release for
+# installed copies to pick it up.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # Keep in step with the Velopack package in UsbSmartHub.App.csproj.
+  VPK_VERSION: 1.2.161
+  APP_PROJECT: software/src/UsbSmartHub.App/UsbSmartHub.App.csproj
+  PACK_ID: UsbSmartHub
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Version from tag
+        id: version
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' is not vMAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Publish
+        shell: bash
+        run: >
+          dotnet publish "$APP_PROJECT"
+          -c Release -r win-x64 --self-contained
+          -p:Version=${{ steps.version.outputs.version }}
+          -o publish
+
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+
+      # The previous release lets vpk build a delta package, so installed copies
+      # download only what changed. There is none before the first release.
+      - name: Fetch previous release
+        shell: bash
+        run: >
+          vpk download github
+          --repoUrl "${{ github.server_url }}/${{ github.repository }}"
+          --token "${{ secrets.GITHUB_TOKEN }}"
+          -o Releases
+          || echo "No previous release, building a full package only"
+
+      - name: Pack
+        shell: bash
+        run: >
+          vpk pack
+          --packId "$PACK_ID"
+          --packVersion "${{ steps.version.outputs.version }}"
+          --packDir publish
+          --mainExe UsbSmartHub.exe
+          --icon software/src/UsbSmartHub.App/Assets/app.ico
+          --packTitle "USB Smart Hub"
+          --packAuthors "NightHawk32"
+          -o Releases
+
+      # A tag with a suffix (v1.3.0-rc1) goes up as a pre-release, which
+      # installed copies ignore: they follow stable releases only.
+      - name: Upload release
+        shell: bash
+        run: |
+          pre=""
+          [[ "${{ steps.version.outputs.version }}" == *-* ]] && pre="--pre"
+          vpk upload github \
+            --repoUrl "${{ github.server_url }}/${{ github.repository }}" \
+            --token "${{ secrets.GITHUB_TOKEN }}" \
+            --tag "${{ github.ref_name }}" \
+            --releaseName "USB Smart Hub ${{ steps.version.outputs.version }}" \
+            --publish $pre \
+            -o Releases

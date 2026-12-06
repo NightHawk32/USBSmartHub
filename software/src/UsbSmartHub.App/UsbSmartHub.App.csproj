@@ -7,10 +7,30 @@
     <RootNamespace>UsbSmartHub.App</RootNamespace>
     <AssemblyName>UsbSmartHub</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Embedded in the exe for Explorer, the shortcuts and the installer.
+         Regenerate with scripts/make_icon.py. -->
+    <ApplicationIcon>Assets/app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Description>Desktop control panel for USB Smart Hub boards.</Description>
-    <StartupObject>UsbSmartHub.App.App</StartupObject>
+    <!-- Program.Main, not the generated App.Main: Velopack has to see the
+         process before WPF starts, to answer its install and update hooks. -->
+    <StartupObject>UsbSmartHub.App.Program</StartupObject>
+    <!-- Where installed copies look for new releases. A fork changes this. -->
+    <UpdateRepositoryUrl>https://github.com/NightHawk32/USBSmartHub</UpdateRepositoryUrl>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Also a WPF resource, for the window and the tray icon. -->
+    <Resource Include="Assets/app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="UpdateRepositoryUrl" Value="$(UpdateRepositoryUrl)" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\UsbSmartHub.Core\UsbSmartHub.Core.csproj" />

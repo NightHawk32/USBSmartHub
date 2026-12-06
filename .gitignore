@@ -23,6 +23,7 @@
 .vs/
 *.binlog
 /software/**/publish/
+/software/Releases/
 
 # --- Python ---------------------------------------------------------------
 __pycache__/

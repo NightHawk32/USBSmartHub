@@ -67,7 +67,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             "MCP server", "Tools for AI clients", "/mcp",
             new McpServer(access), settings.Settings.Mcp, McpServer.DefaultPort,
             settings, dispatcher, options?.McpEnabled, options?.McpPort);
+
+        Updates = new UpdateViewModel(settings, dispatcher);
     }
+
+    /// <summary>The installed version and the GitHub release check.</summary>
+    public UpdateViewModel Updates { get; }
 
     public ObservableCollection<HubViewModel> Hubs { get; } = [];
 
@@ -212,6 +217,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         // cannot reach a half disposed view model.
         WebApi.Dispose();
         Mcp.Dispose();
+        Updates.Dispose();
 
         _settings.SaveNow();
 

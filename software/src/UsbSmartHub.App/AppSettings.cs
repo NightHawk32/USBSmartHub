@@ -62,6 +62,9 @@ public sealed class AppSettings
     /// <summary>Re-create a simulated hub at the next start.</summary>
     public bool SimulationEnabled { get; set; }
 
+    /// <summary>Look for new releases in the background. Installed copies only.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
     /// <summary>The JSON API that test automation drives the hub through.</summary>
     public ServerSettings WebApi { get; set; } = new();
 

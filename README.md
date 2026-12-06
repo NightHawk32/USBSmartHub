@@ -38,7 +38,7 @@ firmware/     STM32F405 firmware, GNU make + arm-none-eabi
 software/     Visual Studio solution: WPF app and its transport library
 python/       console client and library for the same HID interface
 hardware/     the netlist this design was derived from
-docs/         hardware reference, wire protocol and the local APIs
+docs/         hardware reference, wire protocol, the local APIs and releases
 scripts/      build helpers
 .vscode/      build tasks and J-Link debug targets
 ```
@@ -95,9 +95,19 @@ Earlier boards routed SWO to PA15 where nothing could drive it.
 ## The desktop application
 
 `software/UsbSmartHub.sln` opens in Visual Studio 2022 or later, and builds with
-`dotnet build` on the command line. It targets .NET 8 and has **no NuGet
-dependencies**: the HID transport is written directly against the Win32 HID API
-so a restore works offline.
+`dotnet build` on the command line. It targets .NET 8. The HID transport is
+written directly against the Win32 HID API; the only NuGet package is Velopack,
+which installs and updates the app.
+
+### Installing and updating
+
+Download `UsbSmartHub-win-Setup.exe` from the
+[latest release](https://github.com/NightHawk32/USBSmartHub/releases/latest).
+It installs for the current user with no administrator rights. An installed copy
+checks GitHub for new releases, downloads them in the background, and offers a
+restart, or installs the update the next time it exits. To publish a release,
+push a version tag (`git tag v1.2.0 && git push origin v1.2.0`).
+`docs/releases.md` has the details.
 
 | Project | What it is |
 | --- | --- |
@@ -208,6 +218,7 @@ Written to `%APPDATA%\usbSmartHub\settings.json`:
   "Version": 1,
   "StartMinimised": false,
   "SimulationEnabled": false,
+  "CheckForUpdates": true,
   "WebApi": { "Enabled": true, "Port": 8765 },
   "Mcp": { "Enabled": true, "Port": 8766 },
   "Hubs": {
@@ -311,3 +322,9 @@ while running.
 before these boards leave the lab. Both are defined once in
 `firmware/include/hub_protocol.h` and mirrored in `Protocol.cs` and
 `protocol.py`.
+
+## License
+
+MIT, see `LICENSE`. The STM32 packages and the Arm toolchain that
+`make all_sdk_install` downloads into `./tools` are not part of this repository
+and keep their own licenses.
