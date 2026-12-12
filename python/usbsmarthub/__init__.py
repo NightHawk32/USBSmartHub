@@ -21,7 +21,7 @@ from .config import (
     set_port_name,
 )
 from .hid_transport import HidDeviceInfo, HidError, backend_name
-from .hub import SmartHub, find_hub, find_hubs
+from .hub import DEFAULT_CYCLE_OFF_TIME, SmartHub, find_hub, find_hubs
 from .protocol import (
     MAX_CHANNELS,
     PROTO_VERSION,
@@ -36,6 +36,7 @@ __all__ = [
     "ChannelMeasurement",
     "Command",
     "ConfigError",
+    "DEFAULT_CYCLE_OFF_TIME",
     "Flags",
     "HidDeviceInfo",
     "HidError",

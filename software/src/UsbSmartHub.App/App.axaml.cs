@@ -57,6 +57,10 @@ public partial class App : Application
 
         _window = new MainWindow { Icon = LoadIcon() };
 
+        var window = _window;
+        ViewModels.HubViewModel.Confirm = (title, message, confirmText) =>
+            ConfirmDialog.AskAsync(window, title, message, confirmText);
+
         _viewModel = new MainViewModel(_settings, simulatedHubs, options.SimulatedChannels,
                                        options, text => _window.SetClipboardAsync(text));
         _window.DataContext = _viewModel;

@@ -42,8 +42,6 @@ public interface IHubAccess
 
     void ClearFaults(string serial);
 
-    void Identify(string serial, int seconds);
-
     /// <summary>When enabled, the firmware latches a faulting channel off.</summary>
     void SetAutoOff(string serial, bool enabled);
 }
@@ -117,6 +115,86 @@ public static class HubAccess
 
         return port ?? throw HubRequestException.BadRequest(
             $"Hub {hub.Serial} has ports 1..{hub.PortCount}, not {number}.");
+    }
+
+    /// <summary>How long a power cycle holds a port off when the caller does not say.</summary>
+    public const int DefaultCycleOffMs = 2000;
+
+    public const int MinCycleOffMs = 100;
+
+    /// <summary>
+    /// Upper bound on the hold time. Requests are served one at a time, so a
+    /// cycle holds up every other API caller for this long.
+    /// </summary>
+    public const int MaxCycleOffMs = 10_000;
+
+    /// <summary>
+    /// Switches a port off, waits for the board to confirm it, keeps it off for
+    /// <paramref name="offMs"/> and switches it back on, which reboots or
+    /// re-enumerates whatever is plugged in.
+    ///
+    /// The hold is timed from the confirmed off, not from the command, so the
+    /// load really is unpowered for the whole interval. The port ends on even
+    /// if it was off before.
+    ///
+    /// Blocks for the hold time. Returns the hub once the port reports on again,
+    /// or after the usual settle timeout, so a port that stays off, say behind a
+    /// latched fault, shows up in the result rather than as an error.
+    /// </summary>
+    /// <exception cref="HubRequestException">
+    /// 400 for a hold time out of range; 409 when the port never went off, in
+    /// which case it was not switched back on either.
+    /// </exception>
+    public static HubSnapshot CyclePort(this IHubAccess access, string serial, int index, int offMs)
+    {
+        if (offMs < MinCycleOffMs || offMs > MaxCycleOffMs)
+        {
+            throw HubRequestException.BadRequest(
+                $"The off time must be {MinCycleOffMs} to {MaxCycleOffMs} ms, not {offMs}.");
+        }
+
+        access.SetPort(serial, index, false);
+
+        var off = access.WaitFor(serial, h => h.Ports.Count > index && !h.Ports[index].On);
+        if (off.Ports.Count <= index || off.Ports[index].On)
+        {
+            throw new HubRequestException(409,
+                $"Port {index + 1} on hub {serial} did not switch off, so it was not cycled.");
+        }
+
+        System.Threading.Thread.Sleep(offMs);
+
+        access.SetPort(serial, index, true);
+
+        return access.WaitFor(serial, h => h.Ports.Count > index && h.Ports[index].On);
+    }
+
+    /// <summary>
+    /// Identifies a hub by blinking port 1 <paramref name="blinks"/> times, then
+    /// leaving it as it was. Whatever is plugged into port 1 loses or gains
+    /// power briefly, which is the price of a signal visible on any board.
+    ///
+    /// Blocks for the whole sequence, about 0.6 s per blink.
+    /// </summary>
+    /// <exception cref="HubRequestException">400 for a blink count out of range.</exception>
+    public static HubSnapshot IdentifyByBlinking(this IHubAccess access, string serial, int blinks)
+    {
+        if (blinks < 1 || blinks > Core.PortSequences.MaxIdentifyBlinks)
+        {
+            throw HubRequestException.BadRequest(
+                $"Blinks must be 1 to {Core.PortSequences.MaxIdentifyBlinks}, not {blinks}.");
+        }
+
+        var hub = access.ResolveHub(serial);
+        var port = hub.Port(Core.PortSequences.IdentifyChannel + 1);
+        var wasOn = port.On;
+
+        Core.PortSequences
+            .BlinkAsync(on => access.SetPort(hub.Serial, port.Index, on), wasOn, blinks)
+            .GetAwaiter().GetResult();
+
+        return access.WaitFor(hub.Serial,
+            h => h.Ports.Count > port.Index && h.Ports[port.Index].On == wasOn);
     }
 
     /// <summary>

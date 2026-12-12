@@ -51,9 +51,6 @@ internal sealed class HubAccessAdapter : IHubAccess
     public void ClearFaults(string serial) =>
         OnUi(hub => hub.ClearFaults(), serial);
 
-    public void Identify(string serial, int seconds) =>
-        OnUi(hub => hub.Identify(seconds), serial);
-
     public void SetAutoOff(string serial, bool enabled) =>
         OnUi(hub => hub.AutoOff = enabled, serial);
 

@@ -51,8 +51,31 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+  # Nothing is built or published unless the unit tests pass.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: .NET tests
+        run: dotnet test software/tests/UsbSmartHub.Tests -c Release
+
+      - name: Python tests
+        working-directory: python
+        run: |
+          python -m unittest discover -s tests -v
+          python -m usbsmarthub selftest
+
   windows:
-    needs: version
+    needs: [version, test]
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -118,7 +141,7 @@ jobs:
   # Built on native runners so the smoke test below runs the real binary for
   # each architecture.
   linux:
-    needs: version
+    needs: [version, test]
     strategy:
       matrix:
         include:

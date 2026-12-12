@@ -82,9 +82,10 @@ releasing it later. The rail shows the reason in red while it is failing.
 | `PUT /api/hubs/{hub}/ports/{n}/name` | `{"name": "DUT 3"}` | the port |
 | `GET /api/hubs/{hub}/ports/{n}/description` | | the port's description |
 | `PUT /api/hubs/{hub}/ports/{n}/description` | `{"description": "Pi 5, 3 A"}` | the port |
+| `POST /api/hubs/{hub}/ports/{n}/cycle` | `{"offMs": 2000}`, optional | the port once it is on again |
 | `POST /api/hubs/{hub}/all` | `{"on": false}` | the hub |
 | `POST /api/hubs/{hub}/clear-faults` | | the hub |
-| `POST /api/hubs/{hub}/identify` | `{"seconds": 3}` | ok |
+| `POST /api/hubs/{hub}/identify` | `{"blinks": 3}`, optional | ok, and port 1 once it is back as it was |
 | `POST /api/hubs/{hub}/auto-off` | `{"enabled": true}` | the hub |
 | `PUT /api/hubs/{hub}/name` | `{"name": "Bench 2"}` | the hub |
 
@@ -100,6 +101,18 @@ curl -X PUT -H 'Content-Length: 0' 'http://127.0.0.1:8765/api/hubs/default/ports
 ```
 
 `true`, `1`, `on` and `yes` are all accepted, as are their opposites.
+
+`cycle` switches the port off, keeps it off for `offMs` once the board has
+confirmed it is off (default 2000, allowed 100 to 10000), then switches it back
+on. The port ends on even if it was off before. The request blocks for the whole
+cycle, and since requests are served one at a time, so does every other caller.
+It answers `409` and leaves the port alone if the port never went off.
+
+`identify` blinks port 1 rather than the board LEDs, so it can be seen on any
+board: port 1 is switched away from its current state and back `blinks` times
+(default 3, at most 10, 0.3 s each way) and left as it was. Whatever is plugged
+into port 1 loses or gains power for those moments. The desktop application
+asks before doing it; the API does not.
 
 A port looks like this:
 
@@ -193,11 +206,12 @@ or, in a client configured by file:
 | `list_ports` | `hub?` | every port, its name, description, state and readings |
 | `get_port` | `hub?`, `port` | one port |
 | `set_port` | `hub?`, `port`, `on` | switches a port |
+| `power_cycle_port` | `hub?`, `port`, `off_ms?` | off, hold (default 2000 ms), back on |
 | `set_all_ports` | `hub?`, `on` | switches every port on a hub |
 | `rename_port` | `hub?`, `port`, `name` | relabels a port, empty clears it |
 | `describe_port` | `hub?`, `port`, `description` | sets what is plugged in and what it can do, empty clears it |
 | `clear_faults` | `hub?` | clears latched faults |
-| `identify_hub` | `hub?`, `seconds?` | blinks the board LEDs |
+| `identify_hub` | `hub?`, `blinks?` | blinks port 1, then leaves it as it was |
 | `set_auto_off` | `hub?`, `enabled` | latch a faulting port off |
 
 `hub` may be left out when one hub is connected. Results come back both as text

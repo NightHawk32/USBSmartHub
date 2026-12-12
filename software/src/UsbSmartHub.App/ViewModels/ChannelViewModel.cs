@@ -1,4 +1,6 @@
+using System.Threading.Tasks;
 using UsbSmartHub.Core;
+using UsbSmartHub.Service;
 
 namespace UsbSmartHub.App.ViewModels;
 
@@ -22,6 +24,7 @@ public sealed class ChannelViewModel : ObservableObject
     private double _volts;
     private double _amps;
     private double _watts;
+    private bool _cycling;
 
     public ChannelViewModel(HubViewModel hub, int index, string? initialName = null,
                             string? initialDescription = null)
@@ -31,7 +34,47 @@ public sealed class ChannelViewModel : ObservableObject
         _name = initialName?.Trim() ?? string.Empty;
         _description = initialDescription?.Trim() ?? string.Empty;
         ToggleCommand = new RelayCommand(() => _hub.SetChannel(Index, !IsOn));
+        CycleCommand = new RelayCommand(_ => _ = CycleAsync(), _ => !_cycling);
     }
+
+    /// <summary>
+    /// Off, hold for <see cref="HubAccess.DefaultCycleOffMs"/>, back on: the
+    /// same power cycle the web API and MCP server offer. The hold starts once
+    /// the board reports the channel off, so the load is unpowered for all of it.
+    /// </summary>
+    private async Task CycleAsync()
+    {
+        _cycling = true;
+        RelayCommand.RequeryAll();
+
+        try
+        {
+            _hub.SetChannel(Index, false);
+
+            // Status reports land here on the UI timer; give the off a moment
+            // to show before starting the hold.
+            for (var waited = 0; IsOn && waited < 500; waited += 20)
+            {
+                await Task.Delay(20);
+            }
+
+            if (IsOn)
+            {
+                return; // Never went off; leave it alone rather than claim a cycle.
+            }
+
+            await Task.Delay(HubAccess.DefaultCycleOffMs);
+            _hub.SetChannel(Index, true);
+        }
+        finally
+        {
+            _cycling = false;
+            RelayCommand.RequeryAll();
+        }
+    }
+
+    /// <summary>Power cycles this channel: off for two seconds, then on.</summary>
+    public RelayCommand CycleCommand { get; }
 
     public int Index { get; }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Threading;
 using UsbSmartHub.Core;
 using UsbSmartHub.Service;
@@ -28,6 +29,7 @@ public sealed class HubViewModel : ObservableObject, IDisposable
     private double _totalWatts;
     private TimeSpan _uptime;
     private bool _autoOff;
+    private bool _identifying;
 
     public HubViewModel(IHub hub, SettingsStore settings, Dispatcher dispatcher)
     {
@@ -40,7 +42,7 @@ public sealed class HubViewModel : ObservableObject, IDisposable
 
         AllOnCommand = new RelayCommand(() => SetAllChannels(true));
         AllOffCommand = new RelayCommand(() => SetAllChannels(false));
-        IdentifyCommand = new RelayCommand(() => Identify(3));
+        IdentifyCommand = new RelayCommand(_ => _ = IdentifyAsync(), _ => !_identifying);
         ClearFaultsCommand = new RelayCommand(ClearFaults);
 
         _hub.StatusChanged += OnStatusChanged;
@@ -238,9 +240,55 @@ public sealed class HubViewModel : ObservableObject, IDisposable
 
     internal void ClearFaults() => _hub.ClearFaults();
 
-    /// <summary>Blinks the board LEDs. Seconds are clamped to what the wire format carries.</summary>
-    internal void Identify(int seconds) =>
-        _hub.Identify((byte)System.Math.Clamp(seconds, 1, 60));
+    /// <summary>
+    /// Asks the user a yes or no question: title, message, confirm button text.
+    /// Set by the app once its window exists; without it nothing that needs
+    /// consent runs.
+    /// </summary>
+    internal static Func<string, string, string, Task<bool>>? Confirm { get; set; }
+
+    /// <summary>
+    /// Identifies the board by blinking CH 1, after warning the user that
+    /// whatever is plugged in there gets switched. CH 1 ends as it started.
+    /// </summary>
+    private async Task IdentifyAsync()
+    {
+        if (Channels.Count == 0 || Confirm is null)
+        {
+            return;
+        }
+
+        var channel = Channels[PortSequences.IdentifyChannel];
+        var wasOn = channel.IsOn;
+        var device = channel.DisplayName == channel.ChannelId
+            ? "whatever is plugged into CH 1"
+            : $"\"{channel.DisplayName}\" on CH 1";
+
+        var message = wasOn
+            ? $"CH 1 is on. Identify switches it off and on again {PortSequences.DefaultIdentifyBlinks} "
+              + $"times, so {device} loses power briefly each time. It stays on afterwards."
+            : $"Identify switches CH 1 on and off {PortSequences.DefaultIdentifyBlinks} times, "
+              + $"so {device} gets power briefly each time. It is off again afterwards.";
+
+        _identifying = true;
+        RelayCommand.RequeryAll();
+
+        try
+        {
+            if (!await Confirm("Blink CH 1 to identify this hub?", message, "Blink CH 1"))
+            {
+                return;
+            }
+
+            await PortSequences.BlinkAsync(on => SetChannel(PortSequences.IdentifyChannel, on),
+                                           wasOn, PortSequences.DefaultIdentifyBlinks);
+        }
+        finally
+        {
+            _identifying = false;
+            RelayCommand.RequeryAll();
+        }
+    }
 
     /// <summary>Persists a channel label. Called by the channel view model.</summary>
     internal void OnChannelNameChanged(int index, string name)

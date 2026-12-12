@@ -115,9 +115,6 @@ public sealed class HubHost : IHubAccess, IDisposable
 
     public void ClearFaults(string serial) => Find(serial).ClearFaults();
 
-    public void Identify(string serial, int seconds) =>
-        Find(serial).Identify((byte)Math.Clamp(seconds, 1, 60));
-
     public void SetAutoOff(string serial, bool enabled) => Find(serial).SetAutoOff(enabled);
 
     /// <summary>

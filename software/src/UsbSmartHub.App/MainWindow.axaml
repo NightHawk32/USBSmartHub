@@ -306,7 +306,7 @@
 
                                 <Button Classes="ghost" Content="Identify"
                                         Command="{Binding IdentifyCommand}" Margin="0,0,8,0"
-                                        ToolTip.Tip="Blinks both LEDs on the board for three seconds"/>
+                                        ToolTip.Tip="Blinks CH 1 three times to show which hub this is. Asks first, since it switches whatever is plugged into CH 1."/>
                                 <Button Classes="ghost" Content="Clear faults"
                                         Command="{Binding ClearFaultsCommand}" Margin="0,0,8,0"/>
                                 <Button Classes="ghost" Content="All off"
@@ -409,7 +409,8 @@
 
                                             <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,14,0,12"/>
 
-                                            <StackPanel Orientation="Horizontal">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Grid.Column="0" Orientation="Horizontal">
                                                 <TextBlock Text="POWER" Classes="label" VerticalAlignment="Center"/>
                                                 <TextBlock Text="{Binding WattsText}" Margin="10,0,0,0"
                                                            FontFamily="{StaticResource NumericFont}" FontFeatures="+tnum"
@@ -421,6 +422,12 @@
                                                            Foreground="{StaticResource TextMutedBrush}"
                                                            VerticalAlignment="Center"/>
                                             </StackPanel>
+
+                                            <Button Grid.Column="1" Classes="ghost" Content="Power cycle"
+                                                    Padding="10,3" FontSize="11"
+                                                    Command="{Binding CycleCommand}"
+                                                    ToolTip.Tip="Switches this output off for 2 seconds, then on again, to reboot the device on it"/>
+                                            </Grid>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>

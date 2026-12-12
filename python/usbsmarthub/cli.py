@@ -10,7 +10,7 @@
     python -m usbsmarthub on 3
     python -m usbsmarthub off 3
     python -m usbsmarthub mask 0x0F
-    python -m usbsmarthub identify --seconds 5
+    python -m usbsmarthub identify --blinks 5
     python -m usbsmarthub clear-faults
     python -m usbsmarthub selftest
 
@@ -32,7 +32,7 @@ from typing import Any, Optional
 from . import config as cfg
 from . import protocol as proto
 from .hid_transport import HidError, backend_name
-from .hub import SmartHub, find_hub, find_hubs
+from .hub import DEFAULT_CYCLE_OFF_TIME, SmartHub, find_hub, find_hubs
 
 # ANSI colours, switched off when the output is redirected so piping to a file
 # or another tool gives clean text.
@@ -478,6 +478,18 @@ def cmd_off(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_cycle(args: argparse.Namespace) -> int:
+    with SmartHub.open(args.serial) as hub:
+        print(f"channel {args.channel} off for {args.off:g} s ...", flush=True)
+        try:
+            hub.power_cycle(args.channel - 1, off_time=args.off)
+        except (HidError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(f"channel {args.channel} on again")
+    return 0
+
+
 def cmd_mask(args: argparse.Namespace) -> int:
     mask = int(args.mask, 0)
     with SmartHub.open(args.serial) as hub:
@@ -498,8 +510,12 @@ def cmd_all(args: argparse.Namespace) -> int:
 
 def cmd_identify(args: argparse.Namespace) -> int:
     with SmartHub.open(args.serial) as hub:
-        hub.identify(args.seconds)
-        print(f"blinking for {args.seconds} s")
+        print(f"blinking channel 1 {args.blinks} times", flush=True)
+        try:
+            hub.identify(args.blinks)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
     return 0
 
 
@@ -840,6 +856,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_off.add_argument("channel", type=int, help="channel number, 1 based")
     p_off.set_defaults(func=cmd_off)
 
+    p_cycle = sub.add_parser(
+        "cycle", help="power cycle one channel: off, wait, back on")
+    p_cycle.add_argument("channel", type=int, help="channel number, 1 based")
+    p_cycle.add_argument("--off", type=float, default=DEFAULT_CYCLE_OFF_TIME,
+                         help=f"seconds to keep it off (default "
+                              f"{DEFAULT_CYCLE_OFF_TIME:g})")
+    p_cycle.set_defaults(func=cmd_cycle)
+
     p_mask = sub.add_parser("mask", help="set every channel from a bitmask")
     p_mask.add_argument("mask", help="bitmask, e.g. 0x0F or 15")
     p_mask.set_defaults(func=cmd_mask)
@@ -848,8 +872,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_all.add_argument("state", choices=["on", "off"])
     p_all.set_defaults(func=cmd_all)
 
-    p_ident = sub.add_parser("identify", help="blink the board LEDs")
-    p_ident.add_argument("--seconds", type=int, default=3)
+    p_ident = sub.add_parser(
+        "identify", help="blink channel 1 to show which hub this is "
+                         "(switches whatever is plugged into it)")
+    p_ident.add_argument("--blinks", type=int, default=3,
+                         help="how many times to blink, 1 to 10 (default 3)")
     p_ident.set_defaults(func=cmd_identify)
 
     sub.add_parser("clear-faults", help="clear latched faults").set_defaults(

@@ -2,11 +2,24 @@
 
 from __future__ import annotations
 
-from typing import Optional
+import time
+from typing import Callable, Optional
 
 from . import config as cfg
 from . import protocol as proto
 from .hid_transport import HidDeviceInfo, HidError, enumerate_devices, open_device
+
+# Power cycle hold time, in seconds. Same default and bounds as the web API
+# and MCP server in the desktop application.
+DEFAULT_CYCLE_OFF_TIME = 2.0
+MIN_CYCLE_OFF_TIME = 0.1
+MAX_CYCLE_OFF_TIME = 10.0
+
+# Identify blinks channel 1 (index 0), as the desktop application does.
+IDENTIFY_CHANNEL = 0
+DEFAULT_IDENTIFY_BLINKS = 3
+MAX_IDENTIFY_BLINKS = 10
+IDENTIFY_HALF_PERIOD = 0.3
 
 
 def find_hubs() -> list[HidDeviceInfo]:
@@ -163,6 +176,50 @@ class SmartHub:
             raise ValueError(f"channel out of range: {channel}")
         self._send(proto.Command.SET_CHANNEL, channel, 1 if on else 0)
 
+    def power_cycle(self, channel: int, off_time: float = DEFAULT_CYCLE_OFF_TIME,
+                    settle_timeout: float = 1.0) -> proto.StatusReport:
+        """Power cycle one channel, index 0 based: off, hold, back on.
+
+        The hold of ``off_time`` seconds starts once the board confirms the
+        channel is off, so the load really is unpowered that long. The channel
+        ends on even if it was off before. Returns the status report that
+        shows it on again.
+
+        Raises HidError if the channel does not go off (it is then left
+        alone) or does not come back on, say behind a latched fault.
+        """
+        if not 0 <= channel < proto.MAX_CHANNELS:
+            raise ValueError(f"channel out of range: {channel}")
+        if not MIN_CYCLE_OFF_TIME <= off_time <= MAX_CYCLE_OFF_TIME:
+            raise ValueError(f"off time must be {MIN_CYCLE_OFF_TIME} to "
+                             f"{MAX_CYCLE_OFF_TIME} s, not {off_time}")
+
+        self.set_channel(channel, False)
+        self._wait_for(lambda s: not s.is_enabled(channel), settle_timeout,
+                       f"channel {channel + 1} did not switch off, so it was not cycled")
+
+        time.sleep(off_time)
+
+        self.set_channel(channel, True)
+        return self._wait_for(lambda s: s.is_enabled(channel), settle_timeout,
+                              f"channel {channel + 1} did not switch back on")
+
+    def _wait_for(self, condition: Callable[[proto.StatusReport], bool],
+                  timeout: float, failure: str) -> proto.StatusReport:
+        """Read status reports until one satisfies ``condition``.
+
+        Commands are not acknowledged, so the next report is the proof. Reports
+        queued before the command are read through on the way, which is why
+        this goes by time rather than by a report count.
+        """
+        deadline = time.monotonic() + timeout
+        while True:
+            status = self.read_status()
+            if condition(status):
+                return status
+            if time.monotonic() >= deadline:
+                raise HidError(failure)
+
     def set_mask(self, mask: int) -> None:
         """Set every channel at once; channels not in the mask go off."""
         self._send(proto.Command.SET_MASK, mask & 0xFF)
@@ -176,9 +233,29 @@ class SmartHub:
     def clear_faults(self, mask: int = 0xFF) -> None:
         self._send(proto.Command.CLEAR_FAULTS, mask & 0xFF)
 
-    def identify(self, seconds: int = 3) -> None:
-        """Blink both board LEDs so this hub can be picked out of a rack."""
-        self._send(proto.Command.IDENTIFY, seconds & 0xFF)
+    def identify(self, blinks: int = DEFAULT_IDENTIFY_BLINKS) -> None:
+        """Identify this hub by blinking channel 1.
+
+        Channel 1 is switched away from its current state and back ``blinks``
+        times, 0.3 s each way, and always left as it was found. Whatever is
+        plugged into channel 1 loses or gains power briefly.
+        """
+        if not 1 <= blinks <= MAX_IDENTIFY_BLINKS:
+            raise ValueError(f"blinks must be 1 to {MAX_IDENTIFY_BLINKS}, not {blinks}")
+
+        channel = IDENTIFY_CHANNEL
+        was_on = self.read_status().is_enabled(channel)
+        try:
+            for i in range(blinks):
+                self.set_channel(channel, not was_on)
+                time.sleep(IDENTIFY_HALF_PERIOD)
+                self.set_channel(channel, was_on)
+                if i < blinks - 1:
+                    time.sleep(IDENTIFY_HALF_PERIOD)
+        except BaseException:
+            # Ctrl-C mid blink must not leave channel 1 flipped.
+            self.set_channel(channel, was_on)
+            raise
 
     def set_auto_off(self, enabled: bool) -> None:
         """When enabled, a faulting channel is also latched off."""

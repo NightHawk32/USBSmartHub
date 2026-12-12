@@ -78,7 +78,7 @@ public sealed class WebApiServer : HttpServerBase
 
     /// <summary>
     /// Routes everything under /api/hubs. The path is
-    /// /api/hubs[/{hub}[/{resource}[/{port}[/name]]]], which is shallow enough
+    /// /api/hubs[/{hub}[/{resource}[/{port}[/name|/cycle]]]], which is shallow enough
     /// to read off the segments rather than build a route table for.
     /// </summary>
     private void HandleHubs(HttpListenerContext context, string[] segments)
@@ -134,13 +134,14 @@ public sealed class WebApiServer : HttpServerBase
 
             case "identify":
                 RequireMethod(method, "POST");
-                var seconds = Math.Clamp(IntField(request, body, "seconds") ?? 3, 1, 60);
-                Hubs.Identify(hub.Serial, seconds);
+                var blinks = IntField(request, body, "blinks") ?? Core.PortSequences.DefaultIdentifyBlinks;
+                var identified = Hubs.IdentifyByBlinking(hub.Serial, blinks);
                 WriteJson(context, 200, new Dictionary<string, object?>
                 {
                     ["ok"] = true,
                     ["serial"] = hub.Serial,
-                    ["seconds"] = seconds,
+                    ["blinks"] = blinks,
+                    ["port"] = identified.Ports.Count > 0 ? identified.Ports[0] : null,
                 });
                 return;
 
@@ -219,6 +220,15 @@ public sealed class WebApiServer : HttpServerBase
             RequireMethod(method, "POST", "PUT");
             Hubs.DescribePort(hub.Serial, port.Index, StringField(request, body, "description"));
             WritePort(context, Hubs.ResolveHub(hub.Serial), port.Index);
+            return;
+        }
+
+        // /api/hubs/{hub}/ports/{n}/cycle
+        if (segments.Length == 6 && segments[5].Equals("cycle", StringComparison.OrdinalIgnoreCase))
+        {
+            RequireMethod(method, "POST");
+            var offMs = IntField(request, body, "offMs") ?? HubAccess.DefaultCycleOffMs;
+            WritePort(context, Hubs.CyclePort(hub.Serial, port.Index, offMs), port.Index);
             return;
         }
 
@@ -340,9 +350,10 @@ public sealed class WebApiServer : HttpServerBase
             "  PUT  /api/hubs/{hub}/ports/{n}/name       {\"name\": \"DUT 3\"}",
             "  GET  /api/hubs/{hub}/ports/{n}/description",
             "  PUT  /api/hubs/{hub}/ports/{n}/description {\"description\": \"Pi 5, needs 3 A\"}",
+            "  POST /api/hubs/{hub}/ports/{n}/cycle      {\"offMs\": 2000}",
             "  POST /api/hubs/{hub}/all                  {\"on\": false}",
             "  POST /api/hubs/{hub}/clear-faults",
-            "  POST /api/hubs/{hub}/identify             {\"seconds\": 3}",
+            "  POST /api/hubs/{hub}/identify             {\"blinks\": 3}   blinks port 1",
             "  POST /api/hubs/{hub}/auto-off             {\"enabled\": true}",
             "  PUT  /api/hubs/{hub}/name                 {\"name\": \"Bench 2\"}",
             "",

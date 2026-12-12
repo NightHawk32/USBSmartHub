@@ -258,6 +258,18 @@ public sealed class McpServer : HttpServerBase
                 Schema(HubArgument, PortArgument, BoolArgument("on", "True to switch the port on, false to switch it off.")),
                 "port", "on"),
 
+            Tool("power_cycle_port",
+                "Power cycles one port: switches it off, keeps it off for off_ms, then switches it "
+                + "back on. Use it to reboot or re-enumerate the device plugged into that port. The "
+                + "port ends up on even if it was off before. Answers once the board reports the "
+                + "port on again; if it stays off, for example behind a latched fault, the result "
+                + "shows that.",
+                Schema(HubArgument, PortArgument,
+                    IntArgument("off_ms",
+                        $"How long to keep the port off, {HubAccess.MinCycleOffMs} to "
+                        + $"{HubAccess.MaxCycleOffMs} ms. Defaults to {HubAccess.DefaultCycleOffMs}.")),
+                "port"),
+
             Tool("set_all_ports",
                 "Switches every port on a hub on or off at once.",
                 Schema(HubArgument, BoolArgument("on", "True to switch all ports on, false for all off.")),
@@ -286,9 +298,13 @@ public sealed class McpServer : HttpServerBase
                 Schema(HubArgument)),
 
             Tool("identify_hub",
-                "Blinks both LEDs on the board so it can be picked out of a rack.",
+                "Identifies a hub by blinking port 1: its output is switched away from its current "
+                + "state and back, a few times, then left as it was. Whatever is plugged into port 1 "
+                + "loses or gains power briefly, so confirm with the user first.",
                 Schema(HubArgument,
-                    IntArgument("seconds", "How long to blink, 1 to 60 seconds. Defaults to 3."))),
+                    IntArgument("blinks",
+                        $"How many times to blink, 1 to {Core.PortSequences.MaxIdentifyBlinks}. "
+                        + $"Defaults to {Core.PortSequences.DefaultIdentifyBlinks}."))),
 
             Tool("set_auto_off",
                 "When enabled, the firmware latches a port off as soon as it faults instead of "
@@ -358,6 +374,15 @@ public sealed class McpServer : HttpServerBase
                 return ToolResult(PortResult(settled, port.Index));
             }
 
+            case "power_cycle_port":
+            {
+                var hub = Hubs.ResolveHub(hubArgument);
+                var port = hub.Port(Number(arguments, "port"));
+                var offMs = Number(arguments, "off_ms", HubAccess.DefaultCycleOffMs);
+
+                return ToolResult(PortResult(Hubs.CyclePort(hub.Serial, port.Index, offMs), port.Index));
+            }
+
             case "set_all_ports":
             {
                 var hub = Hubs.ResolveHub(hubArgument);
@@ -399,16 +424,17 @@ public sealed class McpServer : HttpServerBase
             case "identify_hub":
             {
                 var hub = Hubs.ResolveHub(hubArgument);
-                var seconds = Math.Clamp(Number(arguments, "seconds", 3), 1, 60);
+                var blinks = Number(arguments, "blinks", Core.PortSequences.DefaultIdentifyBlinks);
 
-                Hubs.Identify(hub.Serial, seconds);
+                var identified = Hubs.IdentifyByBlinking(hub.Serial, blinks);
 
                 return ToolResult(new Dictionary<string, object?>
                 {
                     ["ok"] = true,
                     ["serial"] = hub.Serial,
                     ["name"] = hub.Name,
-                    ["seconds"] = seconds,
+                    ["blinks"] = blinks,
+                    ["port"] = identified.Ports.Count > 0 ? identified.Ports[0] : null,
                 });
             }
 

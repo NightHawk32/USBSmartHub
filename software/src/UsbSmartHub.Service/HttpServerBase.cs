@@ -277,7 +277,10 @@ public abstract class HttpServerBase : IDisposable
     /// Requests are served one at a time. Every handler either reads a
     /// snapshot or posts a fire and forget command, so it returns in well under
     /// a millisecond, and serial execution means two clients can never
-    /// interleave halfway through one.
+    /// interleave halfway through one. The exceptions are a port power cycle,
+    /// which holds the queue for its off time, capped at
+    /// <see cref="HubAccess.MaxCycleOffMs"/>, and identify, which holds it for
+    /// its blinks, at most about six seconds.
     /// </summary>
     private void Dispatch(HttpListenerContext context)
     {

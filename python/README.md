@@ -83,10 +83,13 @@ usbsmarthub monitor -i 0.1        # faster updates
 
 usbsmarthub on 3                  # switch channel 3 on (1 based, as silkscreened)
 usbsmarthub off 3
+usbsmarthub cycle 3               # off, 2 s, back on
+usbsmarthub cycle 3 --off 0.5     # shorter hold, 0.1 to 10 s
 usbsmarthub all on
 usbsmarthub mask 0x0F             # channels 1..4 on, the rest off
 
-usbsmarthub identify --seconds 5  # blink the board LEDs
+usbsmarthub identify              # blink channel 1 three times, then leave it as it was
+usbsmarthub identify --blinks 5   # switches whatever is plugged into channel 1
 usbsmarthub clear-faults
 usbsmarthub auto-off on           # latch a channel off when it faults
 usbsmarthub reset
@@ -208,6 +211,8 @@ with SmartHub.open() as hub:
     print(f"{info.channel_count} channels, firmware {info.firmware_version}")
 
     hub.set_channel(0, True)
+    hub.power_cycle(2)                 # channel 3: off, 2 s, back on
+    hub.power_cycle(2, off_time=0.5)   # raises HidError if it does not come back
 
     status = hub.read_status()
     for ch in range(status.channel_count):
