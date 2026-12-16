@@ -167,6 +167,26 @@
                                         Command="{Binding AddSimulatedHubCommand}"
                                         IsVisible="{Binding SimulationEnabled}"/>
 
+                                <!-- Starts the app at login, hidden in the tray.
+                                     Read back from the OS entry, so switching it
+                                     off in Task Manager shows here too. -->
+                                <StackPanel DataContext="{Binding AutoStart}" Margin="2,16,2,0"
+                                            IsVisible="{Binding IsSupported}">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" Classes="settingtitle"/>
+                                            <TextBlock Text="{Binding Subtitle}" Classes="settingsub"/>
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="1" Classes="switch small"
+                                                      VerticalAlignment="Center"
+                                                      IsChecked="{Binding Enabled, Mode=TwoWay}"
+                                                      ToolTip.Tip="Start USB Smart Hub in the tray when you log in"/>
+                                    </Grid>
+                                    <TextBlock Text="{Binding StatusText}" Classes="status error" Margin="0,5,0,0"
+                                               TextWrapping="Wrap"
+                                               IsVisible="{Binding HasError}"/>
+                                </StackPanel>
+
                                 <!-- The two local servers. Each row is a switch,
                                      the port it listens on, and where it ended
                                      up, so a failed bind is visible here rather

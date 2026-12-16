@@ -22,7 +22,26 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        VelopackApp.Build().Run();
+        // Uninstalling must not leave a login entry pointing at a deleted exe.
+        // Velopack only has this hook on Windows; on Linux the AppImage is
+        // simply deleted, and the entry is repaired or removed from the app.
+        var velopack = VelopackApp.Build();
+        if (OperatingSystem.IsWindows())
+        {
+            velopack = velopack.OnBeforeUninstallFastCallback(_ =>
+            {
+                try
+                {
+                    Service.AutoStart.ForCurrentPlatform()?.Disable();
+                }
+                catch (Exception)
+                {
+                    // The uninstall goes ahead regardless.
+                }
+            });
+        }
+
+        velopack.Run();
 
         using var instance = SingleInstance.TryAcquire();
         if (instance is null)

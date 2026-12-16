@@ -131,6 +131,13 @@ What it does:
 - **Runs in the background.** Closing the window hides it in the notification
   area and monitoring continues. Exit from the tray menu. `--background` starts
   it hidden.
+- **Starts with the system.** The **Start with Windows** switch in the rail
+  (**Start at login** on Linux) launches the app minimised to the tray when you
+  log in. On Windows this is a per user entry under the `Run` key, which also
+  appears in Task Manager's startup list; on Linux it is
+  `~/.config/autostart/usbsmarthub.desktop`. The switch reads that entry back,
+  so turning it off in Task Manager shows in the app too. Uninstalling removes
+  the entry.
 - **Shows voltage, current and power per channel**, with a bar scaled to the
   2.5 A the sensing hardware can express, and switches each channel on or off.
 - **Shows the switch's own status**: `LIMIT` while a channel is pulling its

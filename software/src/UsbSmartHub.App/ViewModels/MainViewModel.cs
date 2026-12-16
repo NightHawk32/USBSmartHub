@@ -74,8 +74,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         Updates = new UpdateViewModel(settings, dispatcher);
 
+        AutoStart = new AutoStartViewModel(Service.AutoStart.ForCurrentPlatform());
+
         RelayCommand.RequeryAll();
     }
+
+    /// <summary>The switch that starts the app, in the tray, at login.</summary>
+    public AutoStartViewModel AutoStart { get; }
 
     /// <summary>The installed version and the GitHub release check.</summary>
     public UpdateViewModel Updates { get; }
